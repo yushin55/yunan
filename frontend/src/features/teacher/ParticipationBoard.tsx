@@ -9,7 +9,7 @@ const RECENT_MS = 20_000;
 const turnsSpoken = (rounds: Rounds, phase: SpeakingPhase, uid?: string) => new Set(rounds.transcript.filter((l) => l.phase === phase && (!uid || l.uid === uid)).map((l) => l.turn)).size;
 
 /** How many times one student has spoken as each kind, counted per turn as the points are. */
-export const turnsOfKind = (rounds: Rounds, uid: string, kind: string) => new Set(rounds.transcript.filter((l) => l.uid === uid && l.kind === kind).map((l) => l.turn)).size;
+export const turnsOfKind = (rounds: Rounds, uid: string, kind: string) => new Set(rounds.transcript.filter((l) => l.uid === uid && l.kind === kind && l.asked !== false).map((l) => l.turn)).size;
 
 const COLUMNS: { phase: Phase; label: string }[] = [
   { phase: "role", label: "역할 확인" },

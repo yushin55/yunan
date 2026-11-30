@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import type { ClassSnapshot, IntroStep, Participant, Room, Rounds, Snapshot } from "../../types/game";
+import type { ClassSnapshot, IntroStep, Participant, Room, Rounds, Snapshot, TranscriptLine } from "../../types/game";
 import { END_CONFIRM, KIND_LABEL, PHASE_SHORT } from "../game/phases";
 import { usePhaseTimer } from "../game/usePhaseTimer";
 import { useFloor } from "../discussion/floor";
 import { turnsOfKind } from "../teacher/ParticipationBoard";
+import { KIND_TITLE, SPEECH_KINDS as KINDS, StudentLines } from "../teacher/StudentRecords";
 import RoomCode from "../room/RoomCode";
 import type { RoomApi } from "../room/useRoom";
 
@@ -16,17 +17,14 @@ const INTRO_STEPS: { step: IntroStep; label: string }[] = [
 ];
 
 export type ClassResults = NonNullable<ClassSnapshot["results"]>;
-const KINDS = ["statement", "question", "answer", "opinion"] as const;
-export type ClassStudent = Participant & { group: number; kinds: Record<(typeof KINDS)[number], number> };
-export type ClassGroups = Record<number, { room: Room; participants: Participant[]; rounds: Rounds }>;
-
-const KIND_TITLE: Record<(typeof KINDS)[number], string> = { statement: "발표", question: "질문", answer: "답변", opinion: "의견" };
+export type ClassStudent = Participant & { group: number; kinds: Record<(typeof KINDS)[number], number>; lines: TranscriptLine[] };
+export type ClassGroups = Record<number, { room: Room; participants: Participant[]; rounds: Rounds; offset: number }>;
 
 /** Everyone in every group, most points first. */
 export function rankStudents(groups: ClassGroups): ClassStudent[] {
   return Object.entries(groups)
     .flatMap(([index, { participants, rounds }]) =>
-      participants.map((p) => ({ ...p, group: Number(index), kinds: Object.fromEntries(KINDS.map((k) => [k, turnsOfKind(rounds, p.uid, k)])) as ClassStudent["kinds"] })),
+      participants.map((p) => ({ ...p, group: Number(index), kinds: Object.fromEntries(KINDS.map((k) => [k, turnsOfKind(rounds, p.uid, k)])) as ClassStudent["kinds"], lines: rounds.transcript.filter((l) => l.uid === p.uid) })),
     )
     .sort((a, b) => (b.points ?? 0) - (a.points ?? 0) || (b.spoke ?? 0) - (a.spoke ?? 0) || a.nickname.localeCompare(b.nickname, "ko"));
 }
@@ -47,6 +45,7 @@ export function ClassBoardLayout({
   results,
   onAll,
   intro = true,
+  video,
   note,
   top,
   footer,
@@ -65,12 +64,15 @@ export function ClassBoardLayout({
   onAll: (action: string, extra?: Record<string, unknown>) => void;
   /** The pre-game video steps; a practice class has none to send. */
   intro?: boolean;
+  /** The video playing for every waiting group, with the teacher's controls. */
+  video?: ReactNode;
   note: ReactNode;
   top?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
 }) {
   const total = everyone.length;
+  const [opened, setOpened] = useState("");
   const lobby = rooms.filter((r) => r.phase === "lobby");
   const unfinished = rooms.some((r) => r.phase !== "ended");
   // One button plays the videos in order for every waiting group at once, from wherever the last of them
@@ -138,7 +140,7 @@ export function ClassBoardLayout({
 
       <section className="panel class-board-points" data-testid="class-points">
         <h2>학생별 발언과 점수</h2>
-        <p className="muted small">질문과 답변이 기록될 때마다 1점씩(마이크를 한 번 켜고 말할 때마다), 결과 공개 때 전환자를 맞히면 4점, 전환자가 가장 많은 표를 받지 않으면 4점이 더해져요. 표현 점검에 걸린 말은 선생님이 공개해야 들어가고, 지운 말은 빠져요.</p>
+        <p className="muted small">이름을 누르면 그 학생이 한 말이 보여요. 질문·답변 1번에 1점(질문하기로 말해도 질문이 아니면 0점), 결과 공개 때 전환자를 맞히면 4점, 전환자가 가장 많은 표를 받지 않으면 4점이에요.</p>
         {total === 0 ? (
           <p className="muted empty">아직 들어온 학생이 없어요.</p>
         ) : (
@@ -158,9 +160,14 @@ export function ClassBoardLayout({
             </thead>
             <tbody>
               {everyone.map((p, i) => (
-                <tr key={`${p.group}-${p.uid}`}>
+                <Fragment key={`${p.group}-${p.uid}`}>
+                <tr>
                   <td className="num">{i + 1}</td>
-                  <th scope="row">{p.nickname}</th>
+                  <th scope="row">
+                    <button className="text-button" data-testid="class-student" aria-expanded={opened === `${p.group}-${p.uid}`} onClick={() => setOpened((cur) => (cur === `${p.group}-${p.uid}` ? "" : `${p.group}-${p.uid}`))}>
+                      {p.nickname}
+                    </button>
+                  </th>
                   <td>{groupNames[p.group]}</td>
                   <td className="num">{p.spoke ?? 0}번</td>
                   {KINDS.map((k) => (
@@ -170,12 +177,21 @@ export function ClassBoardLayout({
                     <strong>{p.points ?? 0}</strong>
                   </td>
                 </tr>
+                {opened === `${p.group}-${p.uid}` && (
+                  <tr className="class-student-lines">
+                    <td colSpan={5 + KINDS.length}>
+                      <StudentLines lines={p.lines} />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>
           </div>
         )}
       </section>
+      {video}
       {footer}
     </main>
   );

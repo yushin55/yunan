@@ -3,8 +3,8 @@
 import topicData from "../../data/practiceTopics.json";
 import type { DiscussionSummary, EventCard, GroupInfo, HostState, ModerationEntry, Participant, Phase, Room, Snapshot, SpeakingPhase, SpeechKind, Topic, TranscriptLine } from "../../types/game";
 import { inQuestionTime } from "../game/phases";
-import { answerLine, defenseLine, opinionLine, responseLine, statementGist, statementLine } from "./lines";
-import { assignRoles, buildReveal, pick, practiceCheck, shuffle, votePoints, type Assigned } from "./rules";
+import { answerLine, opinionLine, responseLine, statementGist, statementLine } from "./lines";
+import { assignRoles, buildReveal, looksLikeQuestion, pick, practiceCheck, shuffle, votePoints, type Assigned } from "./rules";
 
 interface FullTopic extends Topic {
   events: EventCard[];
@@ -41,7 +41,7 @@ const BONUS_SECONDS = 10;
 // No rebuttal phase: the question-and-answer time is longer instead. Before the vote, the last reasoning.
 const ORDER: Phase[] = ["lobby", "role", "statement", "event", "deduce", "vote", "reveal", "ended"];
 const TIMED = ["role", "statement", "event", "deduce", "vote"];
-const MIC_KINDS: Partial<Record<Phase, SpeechKind[]>> = { statement: ["statement"], event: ["question", "answer"], deduce: ["opinion", "answer"] };
+const MIC_KINDS: Partial<Record<Phase, SpeechKind[]>> = { statement: ["statement"], event: ["question", "answer"], deduce: ["opinion"] };
 // Shorter than a real class (partners answer in seconds), but each turn is as long as on the server.
 const SECONDS = { role: 20, statement: 60, event: 210, rebuttal: 20, deduce: 120, vote: 20 };
 const MIC_SECONDS = 60;
@@ -115,13 +115,14 @@ export const hasPlayer = (s: PracticeState) => s.snapshot.participants.some((p) 
  */
 function recountPoints(s: PracticeState) {
   const turns = new Map<string, TranscriptLine>();
+  const asked = new Set(s.snapshot.rounds.transcript.filter((l) => l.asked !== false).map((l) => `${l.uid}|${l.turn}`));
   for (const line of s.snapshot.rounds.transcript) if (!turns.has(`${line.uid}|${line.turn}`)) turns.set(`${line.uid}|${line.turn}`, line);
   for (const p of s.snapshot.participants) Object.assign(p, { spoke: 0, score: { question: 0, answer: 0, guess: 0, hide: 0 } });
   for (const line of turns.values()) {
     const p = s.snapshot.participants.find((q) => q.uid === line.uid);
     if (!p) continue;
     p.spoke = (p.spoke ?? 0) + 1;
-    if (line.kind === "question" || line.kind === "answer") p.score![line.kind] += SPEECH_POINTS[line.kind] ?? 0;
+    if (line.kind === "answer" || (line.kind === "question" && asked.has(`${line.uid}|${line.turn}`))) p.score![line.kind] += SPEECH_POINTS[line.kind] ?? 0;
   }
   for (const row of s.snapshot.rounds.reveal?.points ?? []) {
     const p = s.snapshot.participants.find((q) => q.uid === row.uid);
@@ -273,6 +274,8 @@ function addLine(s: PracticeState, version: number, text: string, source: Transc
   s.seq += 1;
   const id = `m${s.seq}`;
   const line: TranscriptLine = { id, uid, phase, kind, turn: version, text, source, at: now };
+  // As on the server: the question button earns a point only for words that ask something. Partners' questions are questions.
+  if (kind === "question") line.asked = uid !== ME || looksLikeQuestion(text);
   const flagged = uid === ME ? practiceCheck(text) : null;
   if (flagged) {
     s.moderation.push({ ...line, nickname: person(s, uid).nickname, status: "flagged", category: flagged.category, excerpt: flagged.excerpt, verdictSource: "rules" });
@@ -295,7 +298,6 @@ function botLine(s: PracticeState, job: PracticeState["schedule"][number]) {
   if (kind === "statement") return statementLine(role, switcher, rng);
   if (kind === "question") return pick(room.topic.questionPrompts, rng);
   if (kind === "opinion") return opinionLine(person(s, s.turnLog[job.phaseVersion]?.about ?? suspectOf(s, uid)).nickname, rng);
-  if (room.phase === "deduce") return defenseLine(role, switcher, rng);
   return s.eventCard && rng() < 0.5 ? responseLine(role, s.eventCard, switcher, rng) : answerLine(role, switcher, rng);
 }
 
@@ -316,11 +318,10 @@ function runFloor(s: PracticeState, job: PracticeState["schedule"][number], now:
   // Statements themselves go in turn; partners only take the open floor.
   if (room.turn && room.turn.stage !== "qa") return;
   const previous = s.turnLog[room.phaseVersion];
-  // In the last reasoning only the person named answers; when that is the player, the answer is theirs to give.
-  const named = room.phase === "deduce" ? previous?.about : undefined;
-  const answering = previous?.phase === room.phase && previous.kind !== "answer" && previous.kind !== "statement" && named !== ME;
+  // Nobody answers in the last reasoning: everyone only says whom they suspect.
+  const answering = room.phase !== "deduce" && previous?.phase === room.phase && previous.kind !== "answer" && previous.kind !== "statement";
   const kind = answering ? "answer" : kindsNow(room)[0];
-  const uid = answering && named ? named : pick(bots(s).filter((u) => u !== previous?.uid), rng);
+  const uid = pick(bots(s).filter((u) => u !== previous?.uid), rng);
   takeFloor(s, uid, kind, now);
   if (kind === "opinion") s.turnLog[room.phaseVersion].about = suspectOf(s, uid);
   s.schedule.push({ uid, action: "speak", kind, at: now + between(1, 2), phaseVersion: room.phaseVersion });
@@ -493,7 +494,7 @@ export function act(state: PracticeState, name: string, body: Record<string, unk
         if (!turns.length) return fail("이 학생은 아직 입장 발표 차례가 없었어요.");
         version = Math.max(...turns);
       } else {
-        if (!kindsNow(room).includes(kind)) return fail("질문·답변은 질의응답과 사건 단계에서, 의견·답변은 최후 추론 단계에서만 넣을 수 있어요.");
+        if (!kindsNow(room).includes(kind)) return fail("질문·답변은 질의응답과 사건 단계에서, 의견은 최후 추론 단계에서만 넣을 수 있어요.");
         room.phaseVersion += 1;
         version = room.phaseVersion;
         s.turnLog[version] = { uid: target, phase: room.phase as SpeakingPhase, kind };

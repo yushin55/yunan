@@ -82,6 +82,17 @@ export function votePoints(reveal: Reveal) {
   return reveal.ballots.map((b) => ({ uid: b.uid, guess: b.correct * VOTE_POINTS.guess, hide: switchers.has(b.uid) && !named.has(b.uid) ? VOTE_POINTS.hide : 0 }));
 }
 
+/** As on the server when there is no AI to ask (moderation.py, looks_like_question). */
+export function looksLikeQuestion(text: string) {
+  if (/[?？]|궁금|여쭤|여쭙|질문(?:이|을|드|할|하|있)|(?:알려|설명해|말해|말씀해|얘기해|이야기해)\s*(?:줘|주세|주시|줄\s*수)/.test(text)) return true;
+  const final = (ch: string) => (ch >= "가" && ch <= "힣" ? (ch.charCodeAt(0) - 0xac00) % 28 : 0);
+  return text.split(/[.!…\n]+/).some((part) => {
+    const s = part.replace(/[\s,~"'”’]+$/, "");
+    if (/(?:나요|는가|은가|인가|던가|까요|는지요|을지요|건지요|뭐예요|뭐에요|뭐죠|뭔데요|왜요|어때요)$/.test(s)) return true;
+    return ([["니까", 17], ["가요", 4], ["까", 8]] as const).some(([end, f]) => s.endsWith(end) && s.length > end.length && final(s[s.length - end.length - 1]) === f);
+  });
+}
+
 type Category = "profanity" | "personal_attack" | "mockery";
 const START = "(?<![가-힣ㄱ-ㅎA-Za-z])";
 const SEP = "[\\d_*.\\-~!@#$%^&()+=]{0,2}";

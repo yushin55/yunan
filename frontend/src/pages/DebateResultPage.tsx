@@ -4,6 +4,7 @@ import { PHASE_ORDER } from "../features/game/phases";
 import { roleName } from "../features/roles/roleName";
 import { GameSummary } from "../features/teacher/ParticipationBoard";
 import { MemoList } from "../features/teacher/PhaseMemo";
+import StudentRecords from "../features/teacher/StudentRecords";
 import TeacherReport from "../features/teacher/TeacherReport";
 import { loadDebate } from "../features/teacher/teacherStorage";
 import { useTeacherStorage } from "../features/teacher/useTeacherStorage";
@@ -71,11 +72,12 @@ export default function DebateResultPage() {
             </section>
           )}
 
+          <StudentRecords participants={d.participants} rounds={{ transcript: d.transcript }} topic={d.topic} />
+          {d.summary ? <SummaryBoard summary={d.summary} topic={d.topic} /> : <p className="muted small">AI 토론 정리는 만들어지지 않았어요. 학생별 발언 기록은 그대로 볼 수 있어요.</p>}
           <TeacherReport topic={d.topic} participants={d.participants} transcript={d.transcript} moderation={d.moderation} notes={d.notes} at={d.endedAt} editKey={d.key} roomId={d.practice ? undefined : (d.roomId ?? d.key.split("-")[0])} />
-          {d.summary && <SummaryBoard summary={d.summary} topic={d.topic} />}
         </div>
 
-        <aside className="teacher-side">
+        <aside className="history-side">
           <section className="panel">
             <h3>참가자와 역할</h3>
             <ul className="history-roster">

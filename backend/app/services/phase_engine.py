@@ -2,7 +2,7 @@
 
 lobby (topic, rules, role preferences) → role (secret role) → statement (then questions about the
 statements) → event (event card, questions and answers) → deduce (last reasoning: anyone says whom
-they suspect and why, anyone answers) → vote → reveal → ended. Nothing after the reveal asks for a
+they suspect and why) → vote → reveal → ended. Nothing after the reveal asks for a
 student's real opinion.
 
 The event card is dealt to everyone, switchers included, when the statements end: it goes into the
@@ -30,7 +30,7 @@ PHASES = ["lobby", "role", "statement", "event", "deduce", "vote", "reveal", "en
 TIMED_PHASES = ("role", "statement", "event", "deduce", "vote")
 SPEAKING_PHASES = ("statement", "event", "deduce")
 # What the two microphone buttons say in each speaking phase. The first is Z, the second X.
-MIC_KINDS = {"statement": ("statement",), "event": ("question", "answer"), "deduce": ("opinion", "answer")}
+MIC_KINDS = {"statement": ("statement",), "event": ("question", "answer"), "deduce": ("opinion",)}
 OPEN_KINDS = ("question", "answer")  # Statement Q&A uses the event phase's buttons.
 # Each section opens with its title on every screen; nobody can talk and no clock runs until it is gone.
 HOLD_MS = 3000

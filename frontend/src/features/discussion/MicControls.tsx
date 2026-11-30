@@ -26,8 +26,8 @@ function typing(target: EventTarget | null) {
 }
 
 /**
- * The one microphone in the room. Z (or the first button) speaks for the phase and X (or the second)
- * answers. The server hands it to one person at a time; everyone else's buttons wait until it is free.
+ * The one microphone in the room. Z (or the first button) speaks for the phase and X (or the second,
+ * where there is one) answers. The server hands it to one person at a time; everyone else's buttons wait until it is free.
  */
 export default function MicControls({ room, me, api, engine, allowTyping }: { room: Room; me: Me; api: RoomApi; engine: SpeechEngine; allowTyping?: boolean }) {
   const { action, quiet, busy, offset } = api;
@@ -244,7 +244,10 @@ export default function MicControls({ room, me, api, engine, allowTyping }: { ro
           <ul>
             {myLines.map((line) => (
               <li key={line.id}>
-                <span>{line.text}</span>
+                <span>
+                  {line.text}
+                  {line.asked === false && <em className="not-asked"> 질문이 아니라서 점수가 오르지 않았어요</em>}
+                </span>
                 <button className="text-button" data-testid="line-withdraw" disabled={busy} onClick={() => void action("withdraw-line", { lineId: line.id })}>
                   내 말이 아니에요
                 </button>

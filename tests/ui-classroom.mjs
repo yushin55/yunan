@@ -116,12 +116,28 @@ try {
   await shot(teacher, 'class-ready');
   await teacher.page.getByTestId('class-intro-briefing').click();
   await expect(student.page.getByTestId('briefing')).toBeVisible();
+  // The teacher sees the video and keeps its controls: a skip ends it on every student's screen.
+  await expect(teacher.page.getByTestId('class-video').getByTestId('briefing')).toBeVisible();
+  await shot(teacher, 'class-video');
+  // Only here: a group's own screen does not show it again.
+  await cards.nth(0).getByTestId('group-open').click();
+  await expect(teacher.page.getByTestId('group-name')).toHaveText('1모둠');
+  await expect(teacher.page.getByTestId('briefing')).toHaveCount(0);
+  await teacher.page.getByTestId('back-to-class').click();
+  await teacher.page.getByTestId('class-video').getByTestId('video-skip').click();
+  await expect(student.page.getByTestId('video-end')).toBeVisible();
+  for (const o of [others[0], others[8]]) {
+    const { room } = await post(o.token, `/api/rooms/${o.roomId}/sync`, {});
+    expect(Date.now() - room.intro.startedAt).toBeGreaterThan(60000); // Both groups are at the end.
+  }
   await teacher.page.getByTestId('class-intro-rules').click();
   await expect(student.page.getByTestId('rules-video')).toBeVisible();
   // From here on nothing is the teacher's: when the rules video ends, picking roles opens by itself.
   await expect(teacher.page.locator('.class-board-controls button')).toHaveCount(1);
-  await expect(student.page.getByTestId('role-card').first()).toBeVisible({ timeout: 180000 });
-  for (const [i, o] of others.entries()) await post(o.token, `/api/rooms/${o.roomId}/preferences`, { first: o.roles[i % 5], second: o.roles[(i + 1) % 5] });
+  await teacher.page.getByTestId('class-video').getByTestId('rules-video').getByTestId('video-skip').click();
+  await expect(student.page.getByTestId('role-card')).toHaveCount(4);
+  await expect(teacher.page.getByTestId('class-video')).toHaveCount(0);
+  for (const [i, o] of others.entries()) await post(o.token, `/api/rooms/${o.roomId}/preferences`, { first: o.roles[i % 4], second: o.roles[(i + 1) % 4] });
   for (const i of [0, 1]) await student.page.getByTestId('role-card').nth(i).click();
   await student.page.getByTestId('wardrobe-submit').click();
   // Both groups count down and start by themselves once everyone has picked.
@@ -167,6 +183,8 @@ try {
   teacher.page.on('dialog', (d) => d.accept());
   await teacher.page.getByTestId('class-end').click();
   for (const i of [0, 1]) await expect(cards.nth(i)).toHaveAttribute('data-phase', 'ended');
+  await teacher.page.getByTestId('class-student').first().click();
+  await expect(teacher.page.locator('.class-student-lines')).toContainText('왜 그렇게 생각하세요?');
   await shot(teacher, 'class-ended');
   await teacher.page.goto(`${origin}/teacher/history`);
   await expect(teacher.page.getByTestId('history-card').first().getByTestId('history-group')).toHaveText('1모둠');

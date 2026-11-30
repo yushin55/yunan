@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from app.services.ai import AIUnavailable
 from app.services.discussion import build_summary, transcribe
-from app.services.moderation import Moderator
+from app.services.moderation import Moderator, looks_like_question
 from conftest import TEACHER, started_room, to_phase
 
 AUDIO = base64.b64encode(b"RIFF....WAVE").decode()
@@ -150,20 +150,21 @@ def test_each_phase_has_its_own_buttons(game):
 
 
 def test_last_reasoning_comes_between_the_event_and_the_vote(game):
-    """Anyone says whom they suspect and why (Z), anyone answers (X), until the timer ends the phase."""
+    """Anyone says whom they suspect and why, until the timer ends the phase. There is no answer button."""
     service, clock = game
     rid, uids = in_open_floor(service, "deduce")
     room = service.repository.read(rid)["room"]
     assert room["phaseEndsAt"] == clock[0] + 180_000 and room["turn"] is None
     assert refused(service, rid, uids[0], "question").status_code == 409
-    for uid, kind, text in [(uids[2], "opinion", "3번이 사건 얘기를 잘 몰랐어요."), (uids[3], "answer", "저는 처음부터 같은 입장이었어요.")]:
+    assert refused(service, rid, uids[0], "answer").status_code == 409
+    for uid, kind, text in [(uids[2], "opinion", "3번이 사건 얘기를 잘 몰랐어요."), (uids[3], "opinion", "저는 처음부터 같은 입장이었어요.")]:
         room = service.action(rid, uid, "mic-on", {"kind": kind})["room"]
         assert room["floor"]["endsAt"] == clock[0] + 60_000  # One person holds the microphone for at most a minute.
         assert clip(service, rid, uid, text, room["phaseVersion"])["speech"] == "published"
         service.action(rid, uid, "mic-off", {})
     service.add_line(rid, TEACHER, {"text": "선생님이 받아 적은 의견", "targetUid": uids[4], "kind": "opinion"})
     lines = service.repository.read(rid)["rounds"]["transcript"]
-    assert [(l["uid"], l["kind"], l["phase"]) for l in lines] == [(uids[2], "opinion", "deduce"), (uids[3], "answer", "deduce"), (uids[4], "opinion", "deduce")]
+    assert [(l["uid"], l["kind"], l["phase"]) for l in lines] == [(uids[2], "opinion", "deduce"), (uids[3], "opinion", "deduce"), (uids[4], "opinion", "deduce")]
     clock[0] = room["phaseEndsAt"]
     assert service.action(rid, TEACHER, "sync", {})["room"]["phase"] == "vote"
 
@@ -688,3 +689,49 @@ def test_teacher_writes_down_any_students_words_without_waiting_for_the_ai(game)
     assert asked["turn"] < answered["turn"]
     # Rude words still go to the review list, even typed by the teacher.
     assert service.add_line(rid, TEACHER, {"text": "닥쳐", "targetUid": uids[2], "kind": "question"})["speech"] == "held"
+
+
+# ── Is it a question? ────────────────────────────────────────────────────────
+@pytest.mark.parametrize("text", ["왜 그렇게 생각하세요?", "그럼 급한 연락은 어떻게 하나요", "이유를 설명해 주세요", "그게 최선입니까", "다른 방법은 없을까요", "정말 필요한가요", "그 점이 궁금해요", "누가 책임질까"])
+def test_questions_by_their_shape(text):
+    assert looks_like_question(text)
+
+
+@pytest.mark.parametrize("text", ["저는 반대합니다.", "안전이 중요하니까 막아야 해요.", "저는 그냥 그렇게 생각합니다", "학교에 가야 해요", "수업에 방해가 되기 때문이에요."])
+def test_statements_are_not_questions(text):
+    assert not looks_like_question(text)
+
+
+def ask(service, rid, uid, text, kind="question"):
+    room = service.action(rid, uid, "mic-on", {"kind": kind})["room"]
+    clip(service, rid, uid, text, room["phaseVersion"])
+    service.action(rid, uid, "mic-off", {})
+    return service.repository.read(rid)["rounds"]["transcript"][-1]
+
+
+def test_the_question_button_earns_a_point_only_for_a_question(game):
+    service, _ = game
+    rid, uids = in_open_floor(service)
+    points = lambda uid: service.repository.read(rid)["participants"][uid]["points"]  # noqa: E731
+    assert ask(service, rid, uids[0], "왜 그렇게 생각하세요?")["asked"] is True and points(uids[0]) == 1
+    line = ask(service, rid, uids[1], "저는 그냥 반대합니다.")
+    assert line["asked"] is False and points(uids[1]) == 0
+    assert service.repository.read(rid)["participants"][uids[1]]["spoke"] == 1  # Still on the record.
+    service.action(rid, TEACHER, "line-edit", {"lineId": line["id"], "text": "왜 반대하시나요?"})
+    assert points(uids[1]) == 1
+    assert "asked" not in ask(service, rid, uids[2], "필요하기 때문입니다.", "answer") and points(uids[2]) == 1
+    service.add_line(rid, TEACHER, {"text": "선생님이 질문으로 적음", "targetUid": uids[3], "kind": "question"})
+    assert points(uids[3]) == 1  # The teacher's word is enough.
+
+
+def test_one_question_in_a_turn_is_enough_and_the_ai_decides_when_there_is_one(game):
+    service, _ = game
+    rid, uids = in_open_floor(service)
+    room = service.action(rid, uids[0], "mic-on", {"kind": "question"})["room"]
+    clip(service, rid, uids[0], "저는 이렇게 생각해요.", room["phaseVersion"])
+    clip(service, rid, uids[0], "왜 다르게 보시나요?", room["phaseVersion"])
+    service.action(rid, uids[0], "mic-off", {})
+    assert service.repository.read(rid)["participants"][uids[0]]["points"] == 1
+    service.moderator = Moderator(mode="ai", ai_call=lambda prompt: {"verdict": "ok", "question": "예산" in prompt.split("받아쓴 글: ")[1]})
+    assert ask(service, rid, uids[1], "예산은 누가 부담하는지")["asked"] is True
+    assert ask(service, rid, uids[2], "정말 좋은 의견 아닌가요?")["asked"] is False

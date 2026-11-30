@@ -123,6 +123,7 @@ function Line({ line, disabled, onEdit, onDelete }: { line: TranscriptLine; disa
     <div className="transcript-line" data-testid="transcript-line">
       <p>
         {line.text}
+        {line.asked === false && <em className="not-asked"> 질문 아님 · 점수 없음</em>}
         {onEdit && onDelete && (
           <span className="line-tools">
             <button className="icon-button" aria-label="이 발언 고치기" title="고치기" data-testid="line-edit" disabled={disabled} onClick={() => setDraft(line.text)}>

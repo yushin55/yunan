@@ -3,6 +3,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 ShortId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")]
+# A person's account id. Usually plain letters and digits, but `kakao:<id>` on a device where someone signed in with Kakao.
+Uid = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_:.@-]+$")]
 Seconds = Annotated[int, Field(ge=20, le=900)]
 MicSeconds = Annotated[int, Field(ge=10, le=120)]
 
@@ -65,6 +67,9 @@ class ClassAction(Input):
     """The same teacher control sent to every group at once. Each group still keeps its own clock."""
     action: Literal["intro", "start", "pause", "resume", "end"]
     step: Literal["waiting", "briefing", "rules", "roles"] | None = None
+    # As in Intro: the teacher moved within the video that is playing.
+    at: float | None = Field(default=None, ge=0, le=3600)
+    paused: bool = False
 
     @model_validator(mode="after")
     def intro_step(self):
@@ -122,7 +127,7 @@ class LineAdd(Input):
     text: str = Field(min_length=1, max_length=400)
     phaseVersion: int | None = Field(default=None, ge=0)
     # Written down for this student instead of the current speaker; a statement joins their statement turn.
-    targetUid: ShortId | None = None
+    targetUid: Uid | None = None
     kind: Literal["statement", "question", "answer", "opinion"] | None = None
 
 
@@ -136,12 +141,12 @@ class LineDelete(Input):
 
 
 class Speaker(Input):
-    targetUid: ShortId
+    targetUid: Uid
     phaseVersion: int | None = Field(default=None, ge=0)
 
 
 class Vote(Input):
-    targets: list[ShortId] = Field(min_length=1, max_length=2)
+    targets: list[Uid] = Field(min_length=1, max_length=2)
 
     @field_validator("targets")
     @classmethod
@@ -152,7 +157,7 @@ class Vote(Input):
 
 
 class Kick(Input):
-    targetUid: ShortId
+    targetUid: Uid
 
 
 class Extend(Input):

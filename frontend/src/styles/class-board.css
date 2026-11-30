@@ -1,6 +1,6 @@
 /* Several groups in one class: the teacher's overview, and the group, points and
    "not my words" bits on students' screens (loaded everywhere from main.tsx). */
-.class-board { max-width: 1440px; margin: 0 auto; padding: 24px clamp(16px, 3vw, 32px) 48px; display: grid; gap: 18px; }
+.class-board { max-width: 1440px; margin: 0 auto; padding: 24px clamp(16px, 3vw, 32px) 48px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .class-board-top { display: flex; gap: 24px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
 .class-board-top h1 { font-size: clamp(1.4rem, 2.4vw, 2rem); }
 .class-board-controls h2, .class-board-points h2 { font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
@@ -9,6 +9,10 @@
 .class-board-row .button.danger { margin-left: auto; }
 .class-board-results { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.9rem; }
 .class-board-results .fail { color: var(--gold); }
+.class-video h2 { font-size: 1.05rem; }
+.class-video .video-fit { container-type: normal; overflow: visible; }
+.class-video .video-fit > .news { width: min(100%, 960px); }
+.class-student-lines td { padding-left: 12px; }
 .class-board-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
 .class-board-waiting { margin: 12px 0 0; color: var(--gold); font-weight: 700; }
 .group-card.ready { border-color: var(--green); }
@@ -27,6 +31,8 @@
 .group-card-top { margin: 0; }
 .group-card-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .class-board-points table { width: 100%; }
+.class-board-points .roster-scroll { overflow-x: auto; }
+.class-board > * { min-width: 0; }
 .group-chip { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold); font-weight: 700; font-size: 0.85rem; white-space: nowrap; }
 .points-chip { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); font-weight: 700; font-size: 0.85rem; white-space: nowrap; }
 .points-chip.bump { animation: points-bump 0.9s ease-out; }

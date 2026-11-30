@@ -10,7 +10,7 @@ from app.repositories.topics import find_topic, load_game_config, load_topics, p
 from app.services.ai import AIUnavailable
 from app.services.discussion import build_summary, transcribe
 from app.services.student_report import build_student_reports
-from app.services.moderation import Moderator, Verdict, check_rate, rule_check, validate_text_fields
+from app.services.moderation import Moderator, Verdict, check_rate, looks_like_question, rule_check, validate_text_fields
 from app.services.phase_engine import SPEAKING_PHASES, TIMED_PHASES, advance_if_needed, default_phase_seconds, everyone_read, open_questions, finish_phase, in_qa, in_question_time, mic_kinds, next_turn, now_ms, seated, snapshot, start_phase, transition, viewer
 from app.services.role_assignment import AssignmentError, assign_roles
 from app.services.scoring import recount_points
@@ -262,7 +262,7 @@ class GameService:
         press. Whoever holds the microphone keeps it; their audio still finds its turn by its version."""
         room = state["room"]
         if kind == "statement" or kind not in mic_kinds(room):
-            raise HTTPException(409, "질문·답변은 질의응답과 사건 단계에서, 의견·답변은 최후 추론 단계에서만 넣을 수 있어요.")
+            raise HTTPException(409, "질문·답변은 질의응답과 사건 단계에서, 의견은 최후 추론 단계에서만 넣을 수 있어요.")
         if len(state["turnLog"]) >= MAX_FLOORS:
             raise HTTPException(409, "이 게임에서 기록할 수 있는 발언 수를 넘었어요.")
         room["phaseVersion"] += 1
@@ -286,6 +286,10 @@ class GameService:
             self._check_room_for_line(state)
             state["seq"] += 1
             entry = {"id": f"m{state['seq']}", "uid": turn["uid"], "phase": turn["phase"], "kind": turn["kind"], "turn": at, "clip": clip, "text": text, "source": source, "at": now}
+            if turn["kind"] == "question":
+                # The button says question; only words that really ask something earn the point.
+                # What the teacher writes down as a question is one.
+                entry["asked"] = True if verdict.source == "teacher" else verdict.question if verdict.question is not None else looks_like_question(text)
             if verdict.status == "ok":
                 self._publish(state, entry)
                 outcome["speech"] = "published"
@@ -562,7 +566,7 @@ class GameService:
             raise HTTPException(409, "이미 처리한 발언이에요.")
         if data["decision"] == "approve":
             entry["status"] = "approved"
-            self._publish(state, {k: entry[k] for k in ("id", "uid", "phase", "kind", "turn", "clip", "text", "source", "at")}, via_teacher=True)
+            self._publish(state, {k: entry[k] for k in ("id", "uid", "phase", "kind", "turn", "clip", "text", "source", "at", "asked") if k in entry}, via_teacher=True)
         else:
             entry["status"] = "returned"
         entry["reviewedAt"] = now
@@ -572,6 +576,9 @@ class GameService:
         line = self._line(state, data["lineId"])
         line["text"] = data["text"].strip()
         line["editedAt"] = now
+        if line.get("asked") is False and looks_like_question(line["text"]):
+            line["asked"] = True  # Corrected into a question: it earns its point after all.
+            recount_points(state)
         state["transcriptRev"] = state.get("transcriptRev", 0) + 1
 
     def _host_line_delete(self, state, data, now):

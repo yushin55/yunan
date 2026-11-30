@@ -49,7 +49,7 @@ export default function PracticeClassPage({ practice, onRestart }: { practice: R
   // As in a real class, a group starts once everyone in it has picked. The other groups are computer
   // players only (ready from the start), so they start with the player's group unless started earlier.
   const startIn = useAutoStart(allReady(myRoom, myApi?.state?.participants), () => setResults(actAll("start")));
-  const everyone = useMemo(() => rankStudents(Object.fromEntries((klass?.groups ?? []).map((g, i) => [i, g.state.snapshot]))), [klass]);
+  const everyone = useMemo(() => rankStudents(Object.fromEntries((klass?.groups ?? []).map((g, i) => [i, { ...g.state.snapshot, offset: 0 }]))), [klass]);
   if (!klass || !myApi) return null;
 
   const restart = () => {

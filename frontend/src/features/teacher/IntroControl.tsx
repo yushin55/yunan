@@ -78,26 +78,7 @@ export default function IntroControl({
           </button>
         )}
       </div>
-      {!hideVideo && intro.step === "briefing" && (
-        <div className="video-fit">
-          <IssueBriefing
-            key={introRun(intro)}
-            briefing={room.topic.briefing}
-            topicId={room.topicId}
-            headline={room.topic.shortTitle}
-            startAt={introElapsed(intro, offset)}
-            startPaused={intro.pausedAt != null}
-            onControl={onMove}
-            onNext={() => go("rules")}
-            nextLabel="게임 규칙 영상 시작"
-          />
-        </div>
-      )}
-      {!hideVideo && intro.step === "rules" && !picking && (
-        <div className="video-fit">
-          <RulesVideo key={introRun(intro)} startAt={introElapsed(intro, offset)} startPaused={intro.pausedAt != null} onControl={onMove} onFinish={() => setRulesEnded(introRun(intro))} />
-        </div>
-      )}
+      {!hideVideo && !picking && <IntroPlayer intro={intro} room={room} offset={offset} onMove={onMove} onRules={() => go("rules")} onRulesEnd={() => setRulesEnded(introRun(intro))} />}
       {intro.step === "waiting" && room.intro && (
         <p className="intro-state" data-testid="ready-count">
           준비 {ready}/{participants.length}명
@@ -111,4 +92,25 @@ export default function IntroControl({
       )}
     </section>
   );
+}
+
+/**
+ * The teacher's copy of the video that is playing, with every control (seek, scenes, pause, skip).
+ * Each move takes the students' screens along; `offset` is the server clock's.
+ */
+export function IntroPlayer({ intro, room, offset, onMove, onRules, onRulesEnd }: { intro: Intro; room: Room; offset: number; onMove: (at: number, paused: boolean) => void; onRules: () => void; onRulesEnd: () => void }) {
+  const led = { startAt: introElapsed(intro, offset), startPaused: intro.pausedAt != null, onControl: onMove };
+  if (intro.step === "briefing")
+    return (
+      <div className="video-fit">
+        <IssueBriefing key={introRun(intro)} briefing={room.topic.briefing} topicId={room.topicId} headline={room.topic.shortTitle} {...led} onNext={onRules} nextLabel="게임 규칙 영상 시작" />
+      </div>
+    );
+  if (intro.step === "rules")
+    return (
+      <div className="video-fit">
+        <RulesVideo key={introRun(intro)} {...led} onFinish={onRulesEnd} />
+      </div>
+    );
+  return null;
 }

@@ -67,7 +67,7 @@ def test_teacher_and_six_students_complete_a_game_in_firestore():
             for i, (token, _) in enumerate(students):
                 post(token, "/api/rooms/join", {"nickname": f"통합{i}", "code": code})
             roles = [r["id"] for r in created["room"]["topic"]["roles"]]
-            everyone(base + "preferences", lambda i: {"first": roles[0] if i < 3 else roles[i - 2], "second": roles[4]})
+            everyone(base + "preferences", lambda i: {"first": roles[0] if i < 3 else roles[1 + i % 2], "second": roles[3]})
             post(students[0][0], base + "start", {}, status=403)
             started = post(teacher_token, base + "start", {})
             assert started["room"]["phase"] == "role"

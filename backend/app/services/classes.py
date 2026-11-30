@@ -103,7 +103,7 @@ class ClassService:
         if record["hostUid"] != uid:
             raise HTTPException(403, "선생님만 할 수 있는 진행 기능이에요.")
         name = data["action"]
-        payload = {"step": data["step"]} if name == "intro" else {}
+        payload = {"step": data["step"], "at": data.get("at"), "paused": data.get("paused", False)} if name == "intro" else {}
 
         def run(group):
             try:

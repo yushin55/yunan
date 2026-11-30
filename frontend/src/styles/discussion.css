@@ -205,7 +205,7 @@ details.panel .transcript { max-height: none; padding-right: 0; overflow: visibl
 .student-room.full-stage > * { flex: none; }
 .student-room .room-layout.full-stage { flex: 1 1 auto; min-height: 0; display: block; width: 100%; max-width: none; }
 .student-room .room-layout.full-stage .stage { position: relative; top: auto; height: 100%; border: 0; }
-.stage-center { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: 16px; pointer-events: none; }
+.stage-center { position: absolute; inset: 0; z-index: 4; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 16px; pointer-events: none; }
 .stage-center > * { pointer-events: auto; }
 /* One tall panel down the right side: microphone, questions and answers, memo. It scrolls as a whole. */
 .stage-panels { position: absolute; z-index: 5; top: 12px; bottom: 12px; right: 12px; width: min(340px, calc(100% - 24px)); display: block; padding: 10px; border: 1px solid var(--line); border-radius: 16px; background: rgba(15, 23, 20, 0.92); backdrop-filter: blur(6px); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
@@ -223,6 +223,10 @@ details.panel .transcript { max-height: none; padding-right: 0; overflow: visibl
 }
 @media (max-width: 700px) {
   .stage-panels { bottom: auto; max-height: 45%; }
+  /* The result has the small screen to itself. */
+  .stage:has(.result-popup) .stage-panels { display: none; }
+  .stage-center:has(.result-popup) { padding: 10px; }
+  .result-popup .score-table th { white-space: normal; word-break: keep-all; }
 }
 .float-pop { margin: 0; padding: 10px 12px; border-radius: 12px; background: rgba(23, 34, 30, 0.94); backdrop-filter: blur(6px); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45); }
 details.float-pop > summary { cursor: pointer; font-weight: 700; }
@@ -293,6 +297,8 @@ details.float-pop[open] > summary { margin-bottom: 8px; }
 .result-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .result-head strong { font-size: 1.1rem; }
 .result-exit { display: flex; justify-content: center; margin-top: 14px; text-decoration: none; }
+/* Always in view, however long the result is. */
+.result-popup .result-exit { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 0 0 18px var(--panel); }
 .reveal-switchers { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; }
 .reveal-switcher { display: grid; justify-items: center; gap: 4px; margin: 0; }
 .reveal-switcher figcaption { display: grid; justify-items: center; gap: 2px; }

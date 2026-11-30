@@ -28,6 +28,8 @@ import RunBar from "../features/teacher/RunBar";
 import TeacherReport from "../features/teacher/TeacherReport";
 import TeacherSidebar, { useSidebar } from "../features/teacher/TeacherSidebar";
 import { countNotes, gameKey } from "../features/teacher/teacherStorage";
+import StudentRecords from "../features/teacher/StudentRecords";
+import SummaryBoard from "../features/discussion/SummaryBoard";
 import { useSaveDebate } from "../features/teacher/useSaveDebate";
 import TopicPicker from "../features/topics/TopicPicker";
 import PauseOverlay from "../components/PauseOverlay";
@@ -90,7 +92,7 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
   const upcoming = turn && turn.index + 1 < turn.order.length ? participants.find((p) => p.uid === turn.order[turn.index + 1]) : undefined;
   const toReview = host.moderation.filter((e) => e.status === "flagged" || e.status === "pending_review").length;
   // Keeps the one-line statement summaries coming.
-  useAutoSummary(rounds.transcript, () => quiet("summary"));
+  const summaryStatus = useAutoSummary(rounds.transcript, () => quiet("summary"));
   const next = PHASE_ORDER[PHASE_ORDER.indexOf(phase) + 1];
   const count = participants.length;
   const waiting = participants.filter((p) => !p.prefsDone).length;
@@ -397,7 +399,11 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
                 )}
                 {phase === "ended" && <GameSummary participants={participants} rounds={rounds} />}
               </div>
-              {roster}
+              <div className="view-column">
+                <StudentRecords participants={participants} rounds={rounds} topic={room.topic} />
+                <SummaryBoard summary={rounds.summary} topic={room.topic} status={summaryStatus} />
+                {roster}
+              </div>
             </div>
           )}
           {finished && doneView === "report" && (

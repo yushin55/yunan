@@ -67,7 +67,7 @@ export function QuestionList({ room, participants, rounds, floor, myUid }: { roo
                 ))}
               </ol>
             ) : (
-              <p className="muted small">아직 답변이 없어요.</p>
+              head.kind !== "opinion" && <p className="muted small">아직 답변이 없어요.</p>
             )}
           </details>
         </div>

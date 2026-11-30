@@ -230,6 +230,19 @@ def test_teacher_can_tune_phase_seconds_and_remove_students_in_lobby(game):
         service.action(rid, TEACHER, "kick", {"targetUid": rest[0]})
 
 
+def test_a_student_on_a_kakao_signed_in_device_can_be_voted_for(client, game):
+    service, _ = game
+    api, actor = client
+    rid, uids = open_room(service, count=3)
+    service.join("kakao:4242", {"nickname": "카카오학생", "code": service.repository.read(rid)["room"]["code"]})
+    choose(service, rid, {uid: (0, 1) for uid in [*uids, "kakao:4242"]})
+    service.action(rid, TEACHER, "start", {})
+    to_phase(service, rid, "vote")
+    actor[0] = uids[0]
+    assert api.post(f"/api/rooms/{rid}/vote", json={"targets": ["kakao:4242"]}).status_code == 200
+    assert service.repository.read(rid)["votes"][uids[0]] == ["kakao:4242"]
+
+
 def test_vote_rules(game):
     service, _ = game
     rid, uids = started_room(service)

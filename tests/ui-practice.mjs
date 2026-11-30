@@ -353,7 +353,7 @@ async function play(label, options) {
   await page.getByTestId('practice-next').click();
   await expect(title).toContainText('최후 추론');
   await expect(page.getByTestId('mic-opinion')).toContainText('의견 말하기');
-  await expect(page.getByTestId('mic-answer')).toContainText('답변하기');
+  await expect(page.getByTestId('mic-answer')).toHaveCount(0); // Nobody answers here.
   await page.getByTestId('practice-next').click();
 
   await expect(title).toContainText('투표');

@@ -100,6 +100,9 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
   const tableHost = { ...aiHost, voice: true };
   // A new speaker (or a new section) clears whoever I had zoomed in on.
   useEffect(() => setFocus(""), [talking, phase]);
+  // What went wrong in one phase says nothing about the next.
+  const { setError } = api;
+  useEffect(() => setError(""), [phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pointing at someone picks them, and every full pick goes in as my vote right away. The server
   // keeps the latest one until time runs out.

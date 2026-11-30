@@ -169,6 +169,8 @@ export interface TranscriptLine {
   at: number;
   viaTeacher?: boolean;
   editedAt?: number;
+  /** Question lines: whether the words really ask something. Only then do they earn the point. */
+  asked?: boolean;
 }
 
 export interface DiscussionSummary {

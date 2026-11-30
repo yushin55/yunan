@@ -62,12 +62,6 @@ export function opinionLine(suspect: string, rng: Rng) {
   );
 }
 
-/** Answering a suspicion in the last reasoning. */
-export function defenseLine(role: Role, switcher: boolean, rng: Rng) {
-  if (switcher) return pick(["음… 저도 제 역할대로 말했는데요. 다른 분이 더 수상해 보여요.", "사건 이야기는 다들 비슷하게 하지 않았나요? 저는 아니에요."], rng);
-  return pick([`저는 처음부터 ${role.name} 입장에서 ‘${strip(role.concerns[0])}’를 말했어요. 저는 아니에요.`, `사건 카드를 보고 ${role.name}로서 바로 답했잖아요. 다시 한번 생각해 보세요.`], rng);
-}
-
 export function answerLine(role: Role, switcher: boolean, rng: Rng) {
   if (switcher) return pick(["음, 그건 상황에 따라 다를 것 같아요. 좀 더 생각해 볼게요.", "좋은 질문이네요. 저도 딱 잘라 말하긴 어려워요."], rng);
   return pick(

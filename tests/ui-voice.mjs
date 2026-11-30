@@ -90,7 +90,7 @@ try {
   for (let i = 0; i < 5; i++) {
     const token = await signUp();
     await post(token, '/api/rooms/join', { nickname: `상대${i + 1}`, code: created.room.code });
-    await post(token, `/api/rooms/${roomId}/preferences`, i < 2 ? { first: roles[0], second: roles[1] } : { first: roles[i - 1], second: roles[4] });
+    await post(token, `/api/rooms/${roomId}/preferences`, i < 2 ? { first: roles[0], second: roles[1] } : { first: roles[1 + (i % 2)], second: roles[3] });
     others.push(token);
   }
   await post(teacher, `/api/rooms/${roomId}/start`);

@@ -143,6 +143,10 @@ def test_one_control_reaches_every_group_and_each_reports_for_itself(game):
     body = classes(service).action(record["classId"], TEACHER, {"action": "intro", "step": "roles"})
     assert all(r["ok"] for r in body["results"])
     assert {s["room"]["intro"]["step"] for s in rooms_of(service, record)} == {"roles"}
+    # The teacher's player moves every group's video: a seek, a pause, a skip.
+    classes(service).action(record["classId"], TEACHER, {"action": "intro", "step": "briefing"})
+    classes(service).action(record["classId"], TEACHER, {"action": "intro", "step": "briefing", "at": 30.0, "paused": True})
+    assert {(s["room"]["intro"]["pausedAt"], s["room"]["intro"]["startedAt"]) for s in rooms_of(service, record)} == {(30.0, clock[0] - 30_000)}
     ready(service, record)
     body = classes(service).action(record["classId"], TEACHER, {"action": "start"})
     assert all(r["ok"] for r in body["results"])
@@ -242,7 +246,7 @@ def test_every_question_and_answer_earns_a_point(game):
     service, _ = game
     rid, uids = in_event(service)
     assert set(points(service, rid).values()) == {(0, 0)}
-    say(service, rid, uids[0], "question", "첫 질문", "이어서 말함")  # One press, two clips: one time speaking.
+    say(service, rid, uids[0], "question", "첫 질문인데, 왜 그런가요?", "이어서 말함")  # One press, two clips: one time speaking.
     say(service, rid, uids[1], "answer", "답변")
     say(service, rid, uids[0], "answer", "또 말함")
     got = points(service, rid)
@@ -264,7 +268,7 @@ def test_pressing_without_saying_anything_earns_nothing(game):
 def test_held_lines_earn_points_only_once_published_and_deleted_lines_take_them_back(game):
     service, _ = game
     rid, uids = in_event(service)
-    say(service, rid, uids[0], "question", "너 바보 같아")  # Caught by the expression check.
+    say(service, rid, uids[0], "question", "너 바보 같은 거 알아요?")  # Caught by the expression check.
     assert points(service, rid)[uids[0]] == (0, 0)
     entry = service.repository.read(rid)["host"]["moderation"][0]
     service.action(rid, TEACHER, "review", {"entryId": entry["id"], "decision": "approve"})
@@ -354,7 +358,7 @@ def test_the_speaker_takes_back_a_line_the_next_group_put_in_their_mouth(game):
     """Seen in the crosstalk experiment: the next group's sentence written down as the speaker's."""
     service, clock = game
     rid, uids = in_event(service)
-    version = say(service, rid, uids[0], "question", "옆 모둠이 한 말", "제가 한 질문")
+    version = say(service, rid, uids[0], "question", "옆 모둠이 한 말", "제가 묻고 싶은 건 왜 그런가요?")
     lines = service.repository.read(rid)["rounds"]["transcript"]
     assert points(service, rid)[uids[0]] == (1, 1)
     # Nobody else may take it back, not even another student of the group.
@@ -363,11 +367,11 @@ def test_the_speaker_takes_back_a_line_the_next_group_put_in_their_mouth(game):
     assert error.value.status_code == 403
     service.action(rid, uids[0], "withdraw-line", {"lineId": lines[0]["id"]})
     left = service.repository.read(rid)["rounds"]["transcript"]
-    assert [l["text"] for l in left] == ["제가 한 질문"] and points(service, rid)[uids[0]] == (1, 1)
+    assert [l["text"] for l in left] == ["제가 묻고 싶은 건 왜 그런가요?"] and points(service, rid)[uids[0]] == (1, 1)
     # Taking back every line of that turn takes its points back too, and theirs can be written instead.
     service.action(rid, uids[0], "withdraw-line", {"lineId": left[0]["id"]})
     assert points(service, rid)[uids[0]] == (0, 0)
-    service.add_line(rid, uids[0], {"text": "제가 한 질문", "phaseVersion": version})
+    service.add_line(rid, uids[0], {"text": "제가 묻고 싶은 건 왜 그런가요?", "phaseVersion": version})
     assert points(service, rid)[uids[0]] == (1, 1)
 
 
