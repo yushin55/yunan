@@ -69,6 +69,9 @@ export function micKinds(room: Room): SpeechKind[] {
   return MIC_KINDS[room.phase] ?? [];
 }
 
+/** Questions and answers: after the statements, and in the event phase once the card is read (server: in_question_time). */
+export const inQuestionTime = (room: Room) => (room.phase === "statement" && room.turn?.stage === "qa") || (room.phase === "event" && !room.reading);
+
 /** Statements go in turn; the Q&A after them and the event phase are open to anyone. */
 export const openFloor = (room: Room) => !room.turn || room.turn.stage === "qa";
 
@@ -76,24 +79,9 @@ export const KIND_LABEL: Record<SpeechKind, string> = { statement: "입장 발�
 
 export const TIMED: Phase[] = ["role", "statement", "event", "rebuttal", "deduce", "vote"];
 
-/** The phases in which the event card is out but, for role switchers, still hidden. */
-const EVENT_SECRET: Phase[] = ["event", "rebuttal", "deduce", "vote"];
-
-/** What a role switcher holds instead of the event card. */
-export const HIDDEN_EVENT: EventCard = {
-  id: "hidden",
-  title: "가려진 사건 카드",
-  description: "사건 카드가 전환자에게는 보이지 않습니다. 다른 사람의 질문과 답변을 듣고 어떤 사건인지 짐작해 보세요.",
-};
-
-/**
- * The event card this screen may show. Until the reveal it lives only in the student's own document
- * (`me.event`) or the teacher's (`host.event`); a role switcher gets none and is shown `HIDDEN_EVENT`.
- */
-export function eventFor({ room, me, host }: Pick<Snapshot, "room" | "me" | "host">): { event: EventCard | null; hidden: boolean } {
-  const event = room.event ?? me?.event ?? host?.event ?? null;
-  const hidden = !event && Boolean(me?.isSwitcher) && EVENT_SECRET.includes(room.phase);
-  return { event: hidden ? HIDDEN_EVENT : event, hidden };
+/** The event card this screen may show: shared with everyone, switchers too, from the event phase on. */
+export function eventFor({ room, me, host }: Pick<Snapshot, "room" | "me" | "host">): { event: EventCard | null } {
+  return { event: room.event ?? me?.event ?? host?.event ?? null };
 }
 
 export const RULES = [
@@ -102,10 +90,10 @@ export const RULES = [
   "내가 전환자인지는 나만 알아요. 다른 사람의 선택 순위도 아무도 볼 수 없어요.",
   "채팅 없이 직접 말해요. 입장 발표는 순서대로 하고, 내 차례가 오면 말하기 버튼이나 Z를 누르고 말해요.",
   "사건 카드가 공개되면 차례 없이 질문하고 답해요. 질문하고 싶으면 Z, 답하고 싶으면 X를 눌러요. 한 사람이 말하는 동안에는 아무도 마이크를 켤 수 없고, 한 번에 말할 수 있는 시간이 정해져 있어요.",
-  "전환자에게는 사건 카드가 보이지 않아요. 다른 사람의 질문과 답변을 듣고 사건을 짐작해 대답해야 해요.",
   "투표 전 최후 추론 시간에는 누가 전환자 같은지, 왜 그렇게 생각하는지 자유롭게 말해요. 의견은 Z, 지목받은 사람의 답변은 X예요.",
   "말한 내용은 내 기기로 녹음해 글로 바꿔요. 입장 발표는 손에 든 카드에, 질문과 답변은 기록에 정리돼요. 음성은 저장하지 않아요. 메모는 내 기기에만 남아요.",
   "마지막에 전환자가 누구인지 추리해 투표해요. 투표가 끝나면 정체와 결과가 공개되고, 맨 마지막에 점수표가 나와요.",
+  "원탁 가운데의 시계는 AI 사회자예요. 차례와 단계를 말풍선과 목소리로 알려 줘요. 질의응답 시간에 시계를 누르면 모두의 시간이 10초 늘어나요. 한 사람당 한 번만 쓸 수 있어요.",
   "점수: 질문과 답변은 한 번에 1점씩이에요. 전환자를 맞히면 4점, 전환자는 가장 많은 표를 받지 않으면 4점을 받아요.",
   "화면에 쓰기 전에 욕설이나 사람을 향한 공격이 있는지 확인해요. 걸리면 화면에 나오지 않고 선생님이 살펴봐요. 의견 차이와 반론은 얼마든지 괜찮아요.",
 ];

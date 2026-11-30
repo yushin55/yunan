@@ -16,5 +16,6 @@
   "textLimits": { "line": 400, "nickname": 12 },
   "groups": { "min": 2, "max": 8 },
   "speechPoints": { "statement": 0, "question": 1, "answer": 1, "opinion": 0, "rebuttal": 0 },
-  "votePoints": { "guess": 4, "hide": 4 }
+  "votePoints": { "guess": 4, "hide": 4 },
+  "bonusSeconds": 10
 }

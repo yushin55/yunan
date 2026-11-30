@@ -569,3 +569,9 @@ details.teacher-fold[open] > summary { margin-bottom: 12px; }
 .mic-prep-reopen { position: fixed; left: 16px; bottom: 16px; z-index: 55; display: inline-flex; align-items: center; gap: 6px; }
 [data-testid="mic-prep"] { display: grid; gap: 10px; }
 [data-testid="mic-prep"] p { margin: 0; }
+
+/* The AI moderator without the 3D table. */
+.host-strip { display: grid; gap: 6px; }
+.host-strip p { margin: 0; font-weight: 600; }
+.host-strip__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--gold); font-size: 0.85rem; }
+.host-strip.is-hint { border-color: var(--gold); }

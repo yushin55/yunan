@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import RoleAvatar from "../features/roles/RoleAvatar";
@@ -28,6 +28,7 @@ import RevealView from "../features/voting/RevealView";
 import VotePanel, { togglePick } from "../features/voting/VotePanel";
 import { roleName } from "../features/roles/roleName";
 import type { EventCard as Event, Me, Participant, Reveal, Role, Room, Rounds } from "../types/game";
+import { useAiHost, type AiHost } from "../features/host/useAiHost";
 
 /** Where a practice player is before the game (0 briefing, 1 rules, 2 roles), for the classroom screen. */
 export const lobbyStepKey = (room: Room) => `bridge.lobbyStep.${room.roomId}.${room.createdAt}`;
@@ -73,7 +74,6 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
   const myRole = room.topic.roles.find((r) => r.id === me.roleId);
   const others = participants.filter((p) => p.uid !== me.uid);
   const phase = room.phase;
-  // A role switcher plays without the event card: they get the hidden one instead.
   const { event } = eventFor(state!);
   const secretStillHidden = phase !== "reveal" && phase !== "ended";
   // At the 3D table the table fills the screen and everything else floats over it.
@@ -88,6 +88,16 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
   // The camera follows each speaker during the statements; during questions it stays put.
   const talking = phase === "statement" && room.turn?.stage !== "qa" ? room.turn?.uid : undefined;
   const autoFocus = talking !== me.uid ? talking : undefined;
+  // The AI moderator across the table: says what comes next, and in question time a tap adds 10 seconds.
+  const aiHost = useAiHost({
+    room,
+    participants,
+    selfUid: me.uid,
+    offset,
+    onAddTime: () => action("add-time"),
+    micLive: room.floor?.uid === me.uid,
+  });
+  const tableHost = { ...aiHost, voice: true };
   // A new speaker (or a new section) clears whoever I had zoomed in on.
   useEffect(() => setFocus(""), [talking, phase]);
 
@@ -131,6 +141,7 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
           {error}
         </p>
       )}
+      {!show3d && phase !== "lobby" && <HostStrip host={aiHost} />}
       {SPEAKING.includes(phase) && <MicPopup room={room} me={me} api={api} micEngine={micEngine} allowTyping={allowTyping} />}
       {!show3d && event && SPEAKING.includes(phase) && <EventCard key={phase} event={event} collapsible defaultOpen={phase === "event"} />}
       {(phase === "event" || phase === "deduce" || (phase === "statement" && room.turn?.stage === "qa")) && <QuestionsPopup rounds={rounds} participants={participants} me={me} room={room} offset={offset} />}
@@ -197,6 +208,7 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
               pointAt={pointAt}
               voteCardsOpen={voteCardsOpen}
               event={event}
+              host={phase === "lobby" ? undefined : tableHost}
             />
             {fullStage && (
               <>
@@ -234,8 +246,7 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
         {room.paused && <PauseOverlay />}
       </div>
 
-      {/* Everyone reads the event card before the questions open; then the questions are announced.
-          A role switcher reads the hidden card, which only says the card is not for them. */}
+      {/* Everyone, switchers too, reads the event card before the questions open; then the questions are announced. */}
       {phase === "event" && event && room.reading && <EventPopup room={room} event={event} participants={participants} read={Boolean(self?.submitted.includes("event"))} busy={busy} onRead={() => void action("read-event")} />}
       <PhaseBanner room={room} offset={offset} />
       {roleOpen && myRole && (
@@ -264,7 +275,15 @@ function LobbyFlow({ room, me, participants, busy, offset, onPrefs, bare }: { ro
     }
   });
   const [videoDone, setVideoDone] = useState(false);
-  const [rulesRead, setRulesRead] = useState(Boolean(me.preferences));
+  // Remembered like the briefing: a reload while picking roles does not send them back to the rules video.
+  const rulesKey = `bridge.rulesRead.${room.roomId}.${room.createdAt}`;
+  const [rulesRead, setRulesRead] = useState(() => {
+    try {
+      return Boolean(me.preferences) || sessionStorage.getItem(rulesKey) === "1";
+    } catch {
+      return Boolean(me.preferences);
+    }
+  });
   const [rulesWatched, setRulesWatched] = useState(false);
   const [rechoosing, setRechoosing] = useState(false);
   // "나가기" closes the full-screen steps; the lobby then offers to continue where they stopped.
@@ -290,6 +309,14 @@ function LobbyFlow({ room, me, participants, busy, offset, onPrefs, bare }: { ro
     setBriefed(true);
     try {
       sessionStorage.setItem(key, "1");
+    } catch {
+      /* ignore */
+    }
+  };
+  const finishRules = () => {
+    setRulesRead(true);
+    try {
+      sessionStorage.setItem(rulesKey, "1");
     } catch {
       /* ignore */
     }
@@ -368,7 +395,7 @@ function LobbyFlow({ room, me, participants, busy, offset, onPrefs, bare }: { ro
           {led ? (
             <RulesVideo key={introKey(led)} startAt={introElapsed(led, offset)} startPaused={led.pausedAt != null} />
           ) : (
-            <RulesVideo onFinish={() => setRulesWatched(true)} onNext={() => setRulesRead(true)} nextLabel="역할 고르러 가기" />
+            <RulesVideo onFinish={() => setRulesWatched(true)} onNext={finishRules} nextLabel="역할 고르러 가기" />
           )}
           <details className="rules-text">
             <summary>규칙을 글로 보기</summary>
@@ -415,8 +442,16 @@ function FlowOverlay({ step, action, onExit, children }: { step: number; action:
       document.body.classList.remove("flow-open");
     };
   }, []);
+  // At the page root: inside the table's own layer it could never rise above the game bar. The app
+  // shell keeps the page navigation's offset (`.with-navigation .flow-overlay`). On a fresh load this
+  // renders before the shell is in the page, so the target is settled once it is there: a target that
+  // changes later would rebuild everything inside (a rules video that just ended would start over).
+  const [host, setHost] = useState<Element | null>(() => document.querySelector(".app-shell"));
+  useLayoutEffect(() => {
+    if (!host) setHost(document.querySelector(".app-shell") ?? document.body);
+  }, [host]);
   const steps = ["이슈 브리핑", "게임 규칙", "역할 고르기"];
-  // At the page root: inside the table's own layer it could never rise above the game bar.
+  if (!host) return null;
   return createPortal(
     <div className="flow-overlay" role="dialog" aria-modal="true" aria-label="게임 시작 전 준비" data-testid="flow-overlay">
       <header className="flow-top">
@@ -453,8 +488,27 @@ function FlowOverlay({ step, action, onExit, children }: { step: number; action:
       <div className="flow-body">{children}</div>
       {action && <footer className="flow-action">{action}</footer>}
     </div>,
-    // The app shell keeps the page navigation's offset (`.with-navigation .flow-overlay`).
-    document.querySelector(".app-shell") ?? document.body,
+    host,
+  );
+}
+
+/** Without the 3D table: the AI moderator's bubble as a strip, with the same tap for more time. */
+function HostStrip({ host }: { host: AiHost }) {
+  return (
+    <section className={`panel host-strip${host.hint ? " is-hint" : ""}`} data-testid="ai-host">
+      <div className="host-strip__head">
+        <strong>AI 사회자</strong>
+        <button type="button" className="text-button" data-testid="ai-host-voice" onClick={host.toggleVoice} aria-pressed={host.voiceOn}>
+          {host.voiceOn ? "음성 끄기" : "음성 켜기"}
+        </button>
+      </div>
+      <p aria-live="polite">{host.bubble}</p>
+      {host.clickable && (
+        <button type="button" className="button secondary full" data-testid="ai-host-add" onClick={host.onClick}>
+          10초 추가하기
+        </button>
+      )}
+    </section>
   );
 }
 

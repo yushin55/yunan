@@ -103,7 +103,7 @@ def test_teacher_and_six_students_complete_a_game_in_firestore():
             view = post(teacher_token, base + "sync", {})
             post(teacher_token, base + "next", {"phaseVersion": view["room"]["phaseVersion"]})
             view = post(teacher_token, base + "sync", {})
-            assert view["room"]["phase"] == "event" and view["host"]["event"]["title"] and view["room"]["event"] is None
+            assert view["room"]["phase"] == "event" and view["host"]["event"]["title"] and view["room"]["event"]["title"] == view["host"]["event"]["title"]
             # Questions open once every student has read the event card (all at once, in real transactions).
             assert view["room"]["reading"]
             everyone(base + "read-event", lambda i: {})
