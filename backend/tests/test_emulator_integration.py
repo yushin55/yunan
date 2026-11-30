@@ -94,7 +94,20 @@ def test_teacher_and_six_students_complete_a_game_in_firestore():
                     list(executor.map(lambda token: post(token, base + ("end-turn" if token != teacher_token else "next"), {"phaseVersion": version}), [students[i][0], teacher_token]))
                 view = post(teacher_token, base + "sync", {})
                 assert view["room"]["phaseVersion"] == version + 1
+            # After the last statement, questions about the statements: an open floor before the event.
+            assert view["room"]["phase"] == "statement" and view["room"]["turn"]["stage"] == "qa"
+            with ThreadPoolExecutor(max_workers=6) as executor:
+                answers = list(executor.map(lambda token: api.post(base + "mic-on", json={"kind": "question"}, headers={"Authorization": "Bearer " + token}).status_code, [token for token, _ in students]))
+            assert sorted(answers) == [200, 409, 409, 409, 409, 409]
+            # Taking the floor gave that question its own phaseVersion; the teacher moves on from the current one.
+            view = post(teacher_token, base + "sync", {})
+            post(teacher_token, base + "next", {"phaseVersion": view["room"]["phaseVersion"]})
+            view = post(teacher_token, base + "sync", {})
             assert view["room"]["phase"] == "event" and view["host"]["event"]["title"] and view["room"]["event"] is None
+            # Questions open once every student has read the event card (all at once, in real transactions).
+            assert view["room"]["reading"]
+            everyone(base + "read-event", lambda i: {})
+            assert not post(teacher_token, base + "sync", {})["room"]["reading"]
             # The open floor: two students race for the one microphone inside a real transaction.
             with ThreadPoolExecutor(max_workers=6) as executor:
                 answers = list(executor.map(lambda token: api.post(base + "mic-on", json={"kind": "question"}, headers={"Authorization": "Bearer " + token}).status_code, [token for token, _ in students]))
@@ -102,11 +115,16 @@ def test_teacher_and_six_students_complete_a_game_in_firestore():
             flagged = post(teacher_token, base + "line-add", {"text": "닥쳐"})
             assert flagged["speech"] == "held"
             assert room_ref.collection("publicRounds").document("transcript").get().to_dict()["items"][0]["uid"] == students[0][1]
-            post(teacher_token, base + "skip-phase", {})
-            post(teacher_token, base + "skip-phase", {})
+            post(teacher_token, base + "skip-phase", {})  # event → last reasoning
+            assert post(teacher_token, base + "sync", {})["room"]["phase"] == "deduce"
+            post(teacher_token, base + "skip-phase", {})  # last reasoning → vote
+            assert post(teacher_token, base + "sync", {})["room"]["phase"] == "vote"
             secrets = {uid: service.read(rid, uid)["me"]["isSwitcher"] for _, uid in students}
             switcher = next(uid for uid, flag in secrets.items() if flag)
             everyone(base + "vote", lambda i: {"targets": [switcher if students[i][1] != switcher else students[(i + 1) % 6][1]]})
+            # Votes can still change until the clock runs out or the teacher closes the vote.
+            assert post(teacher_token, base + "sync", {})["room"]["phase"] == "vote"
+            post(teacher_token, base + "skip-phase", {})
             final = post(teacher_token, base + "sync", {})
             assert final["room"]["phase"] == "reveal"
             assert final["rounds"]["reveal"]["switchers"][0]["uid"] == switcher

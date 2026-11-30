@@ -15,6 +15,7 @@ import { introElapsed, introKey } from "../features/briefing/intro";
 import { MemoPad, QuestionList, StatementList } from "../features/discussion/DiscussionNotes";
 import { useFloor } from "../features/discussion/floor";
 import MicControls from "../features/discussion/MicControls";
+import MicPrep from "../features/discussion/MicPrep";
 import type { SpeechEngine } from "../features/discussion/useSpeechCapture";
 import { eventFor, RULES, SPEAKING, STUDENT_TODO } from "../features/game/phases";
 import TableView from "../features/game/TableView";
@@ -173,9 +174,13 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
         onToggle3d={toggle3d}
         online={online}
         extra={barControls}
+        group={room.group?.name}
+        points={self?.points}
       />
       {!online && <p className="banner warn">연결이 끊겼어요. 다시 연결되면 지금 단계와 내 역할로 자동으로 돌아와요.</p>}
 
+      {/* Entering the room: the microphone's permission now, so a press in the game just speaks. */}
+      {phase === "lobby" && <MicPrep key={room.roomId} room={room} engine={micEngine} />}
       <StartCountdown left={countdown} />
       <div className={`room-layout${show3d ? " with-table" : ""}${fullStage ? " full-stage" : ""}`}>
         {show3d && (
@@ -464,8 +469,8 @@ function RoleZoom({ me, role, roles, confirmed, disabled, onConfirm }: { me: Me;
       <div className={`role-sheet-id${switcher ? " switcher" : ""}`} data-testid="identity">
         {switcher ? <VenetianMask size={30} aria-hidden /> : <Search size={30} aria-hidden />}
         <div>
-          <strong>{switcher ? "나는 역할 전환자예요" : "나는 일반 참가자예요"}</strong>
-          <p>{switcher ? "내가 고르지 않은 역할이에요. 들키지 않게 이 역할처럼 말해요." : "역할 전환자가 누구인지 찾아보세요."}</p>
+          <strong>{switcher ? "나는 전환자예요" : "나는 일반 참가자예요"}</strong>
+          <p>{switcher ? "내가 고르지 않은 역할이에요. 들키지 않게 이 역할처럼 말해요." : "전환자가 누구인지 찾아보세요."}</p>
         </div>
       </div>
       <div className="role-sheet-head">

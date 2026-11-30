@@ -1,5 +1,6 @@
 import { chromium, devices, expect as baseExpect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
+import { fillTeacherProfile } from './_teacher-profile.mjs';
 
 // Many browsers on one machine can be slow; a late answer is not a failure.
 const expect = baseExpect.configure({ timeout: 30000 });
@@ -24,6 +25,8 @@ async function open(name, options) {
   // A blocked or slow font server must not hold up the page's load event.
   await context.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort());
   const page = await context.newPage();
+  // On entering a room the microphone's permission is offered first; these tests keep the in-game ask.
+  await page.addLocatorHandler(page.getByTestId('mic-prep'), () => page.getByTestId('mic-prep-later').click());
   page.on('pageerror', (error) => pageErrors.push(`${name}: ${error.message}`));
   page.on('console', (msg) => {
     if (msg.type() === 'error' && !/Failed to load resource|permission-denied|Could not reach Cloud Firestore|ERR_FAILED/.test(msg.text())) pageErrors.push(`${name}: ${msg.text()}`);
@@ -67,6 +70,7 @@ try {
   await teacher.page.goto(`${origin}/teacher/new`);
   // Teachers sign in (Google/Kakao); the emulator offers a fake Google teacher.
   await teacher.page.getByTestId('login-test').click();
+  await fillTeacherProfile(teacher.page);
   await expect(teacher.page.getByTestId('teacher-account')).toBeVisible();
   await teacher.page.getByRole('radio', { name: /수업 중 학생의 스마트폰/ }).click();
   await teacher.page.getByTestId('create-room').click();
@@ -76,7 +80,7 @@ try {
 
   // Generous clocks so a slow machine does not lose the race; one person's microphone is short enough to watch expire.
   await teacher.page.getByRole('tab', { name: '주제와 설정' }).click();
-  for (const [name, seconds] of [[/역할 확인/, 300], [/입장 발표/, 300], [/사건 발생/, 600], [/^반론/, 300], [/^투표/, 300], [/1번 말할 때/, 20]]) await teacher.page.getByRole('spinbutton', { name }).fill(String(seconds));
+  for (const [name, seconds] of [[/역할 확인/, 300], [/입장 발표/, 300], [/사건 발생/, 600], [/최후 추론/, 300], [/^투표/, 300], [/1번 말할 때/, 20]]) await teacher.page.getByRole('spinbutton', { name }).fill(String(seconds));
   await teacher.page.getByRole('button', { name: '설정 저장' }).click();
   await expect(teacher.page.getByRole('button', { name: '설정 저장' })).toBeDisabled();
   await teacher.page.getByRole('tab', { name: /학생 입장/ }).click();
@@ -100,27 +104,28 @@ try {
   step('the teacher plays the videos for everyone, then students pick two preferred roles');
   await teacherRunsIntro(teacher, students);
   const picks = [[0, 1], [0, 1], [0, 1], [1, 2], [2, 3], [3, 4]];
-  for (const [i, student] of students.entries()) {
+  for (const [i, student] of students.slice(0, 5).entries()) {
     await pickRoles(student.page, picks[i]);
-    await expect(student.page.getByText('선호 역할을 골랐어요')).toBeVisible();
+    await expect(student.page.getByText('모두 고르면 게임이 시작돼요')).toBeVisible();
   }
   await shot(students[0], 'student-lobby');
-  // The teacher sees completion only, never which roles were chosen.
+  // The teacher sees completion only, never which roles were chosen. One student is still picking.
   await teacher.page.getByRole('tab', { name: /학생 입장/ }).click();
   const board = teacher.page.locator('.participation');
-  await expect(board.getByText('완료')).toHaveCount(6);
+  await expect(board.getByText('역할 고름', { exact: true })).toHaveCount(5);
+  await expect(board.getByText('고르는 중', { exact: true })).toHaveCount(1);
   await expect(board).not.toContainText(/순위|학생회 대표|담임 교사|학부모|정보 교과 교사|상담 교사/);
   await shot(teacher, 'teacher-lobby');
 
-  step('teacher starts; each student sees only their own secret role');
-  await teacher.page.getByTestId('start-game').click();
+  step('the last student picks; the game starts by itself; each student sees only their own secret role');
+  await pickRoles(students[5].page, picks[5]);
   const switchers = [];
   for (const student of students) {
     await expect(phaseTitle(student)).toContainText('역할 확인');
     const identity = await student.page.getByTestId('identity').textContent();
-    student.isSwitcher = identity.includes('당신은 역할 전환자예요');
+    student.isSwitcher = identity.includes('나는 전환자예요');
     if (student.isSwitcher) switchers.push(student);
-    student.roleName = (await student.page.locator('.role-card h3').textContent()).trim();
+    student.roleName = (await student.page.locator('.role-sheet-head h2').textContent()).trim();
   }
   expect(switchers).toHaveLength(1);
   const switcher = switchers[0];
@@ -131,7 +136,7 @@ try {
   for (const [i, student] of students.entries()) {
     if (!student.isSwitcher) expect(picks[i].map((x) => roleNames[x])).toContain(student.roleName);
   }
-  await expect(teacher.page.locator('body')).not.toContainText('역할 전환자예요');
+  await expect(teacher.page.locator('body')).not.toContainText(/전환자예요|일반 참가자예요/);
   await shot(switcher, 'student-secret-role');
   for (const student of students) await student.page.getByRole('button', { name: '역할을 확인했어요' }).click();
 
@@ -171,7 +176,6 @@ try {
     expect(speaker).toBe(student); // Seat order.
     const other = students[(i + 1) % 6];
     await expect(speaker.page.getByTestId('mic-statement')).toBeEnabled();
-    await expect(other.page.getByTestId('floor-name')).toHaveText(speaker.nickname);
     await expect(other.page.getByTestId('mic-statement')).toBeDisabled();
     await expect(other.page.getByTestId('end-turn')).toHaveCount(0);
     await say(`저는 ${speaker.roleName}로서 규칙에 예외가 필요하다고 생각합니다. (${i + 1})`);
@@ -191,8 +195,21 @@ try {
     if (i < 5) await expect(teacher.page.getByTestId('current-speaker')).toHaveText(students[i + 1].nickname);
   }
 
+  step('after the statements, questions about them on an open floor; then the teacher moves on');
+  await micFree();
+  for (const student of students) await expect(student.page.getByTestId('mic-question')).toBeVisible();
+  await take(students[4], 'question');
+  await expect(teacher.page.getByTestId('current-speaker')).toHaveText(students[4].nickname);
+  await expect(students[0].page.getByTestId('mic-question')).toBeDisabled();
+  await say('입장 발표에서 예외가 필요하다고 한 이유가 뭔가요?');
+  await expect(students[0].page.getByTestId('question').last()).toContainText('예외가 필요하다고 한 이유');
+  await expect(students[0].page.getByTestId('question').last()).toContainText(students[4].nickname);
+  await students[4].page.getByTestId('mic-question').click();
+  await micFree();
+  await teacher.page.getByTestId('next-turn').click();
+
   step('event card; everyone reads it, then the floor is open and there is one microphone');
-  for (const who of [teacher, ...students]) await expect(who.page.locator('.event-card')).toBeVisible();
+  for (const who of [teacher, ...students]) await expect(who.page.locator('.event-card').first()).toBeVisible();
   // Nobody can ask while someone is still reading.
   await students[0].page.getByTestId('event-read').click();
   await expect(students[0].page.getByTestId('mic-question')).toBeDisabled();
@@ -213,41 +230,39 @@ try {
   const loser = asker === a ? b : a;
   await expect(asker.page.getByTestId('mic-question')).toHaveAttribute('aria-pressed', 'true');
   await expect(loser.page.getByTestId('mic-question')).toHaveAttribute('aria-pressed', 'false');
-  await expect(loser.page.getByRole('alert').first()).toContainText(`${asker.nickname}님이 말하고 있어요`);
   // Everyone else's buttons wait, and so does the asker's other one.
   for (const student of students) await expect(student.page.getByTestId('mic-answer')).toBeDisabled();
   await expect(c.page.getByTestId('mic-question')).toBeDisabled();
-  await expect(c.page.getByTestId('floor-name')).toHaveText(asker.nickname);
   await shot(c, 'student-locked');
   await say('진짜 그렇게 생각하세요? 급한 연락은 어떻게 하죠?');
-  for (const student of [asker, loser, c]) await expect(student.page.getByTestId('exchange-row').last()).toContainText(`${student === asker ? '나' : asker.nickname} 질문`);
-  await expect(c.page.getByTestId('exchange-row').last()).toContainText('급한 연락은');
+  for (const student of [asker, loser, c]) {
+    await expect(student.page.getByTestId('question').last()).toContainText('급한 연락은');
+    await expect(student.page.getByTestId('question').last()).toContainText(student === asker ? '· 나' : asker.nickname);
+  }
   await asker.page.getByTestId('mic-question').click();
   await micFree();
   await take(c, 'answer');
   await expect(teacher.page.getByTestId('speaker-eyebrow')).toContainText('답변');
   await say('담임 선생님을 통해 연락하면 된다고 봐요.');
-  await expect(loser.page.getByTestId('exchange-row').last()).toContainText(`${c.nickname} 답변`);
-  await expect(loser.page.getByTestId('exchange-row').last()).toContainText('담임 선생님');
-  await expect(teacher.page.getByTestId('transcript-turn').nth(0)).toContainText(asker.nickname);
-  await expect(teacher.page.getByTestId('transcript-turn').nth(0)).toContainText('질문');
-  await expect(teacher.page.getByTestId('transcript-turn').nth(1)).toContainText(c.nickname);
-  await expect(teacher.page.getByTestId('transcript-turn').nth(1)).toContainText('답변');
+  await expect(loser.page.getByTestId('question').last().locator('.question-replies')).toContainText(`A. ${c.nickname} 담임 선생님`);
+  // The teacher's record of questions: the one about the statements, then this question and its answer.
+  await expect(teacher.page.getByTestId('transcript-turn').nth(1)).toContainText(asker.nickname);
+  await expect(teacher.page.getByTestId('transcript-turn').nth(1)).toContainText('질문');
+  await expect(teacher.page.getByTestId('transcript-turn').nth(2)).toContainText(c.nickname);
+  await expect(teacher.page.getByTestId('transcript-turn').nth(2)).toContainText('답변');
   await shot(teacher, 'teacher-event');
   await shot(loser, 'student-event');
   await c.page.getByTestId('mic-answer').click();
   await micFree();
 
   step('the teacher corrects a line; students see the correction');
-  await teacher.page.getByTestId('transcript-line').nth(7).getByRole('button', { name: '이 발언 고치기' }).click();
+  await teacher.page.getByTestId('transcript-line').filter({ hasText: '담임 선생님을 통해' }).getByRole('button', { name: '이 발언 고치기' }).click();
   await teacher.page.getByRole('textbox', { name: '발언 고치기' }).fill('담임 선생님께 먼저 연락하면 된다고 봐요.');
   await teacher.page.getByRole('button', { name: '고친 내용 저장' }).click();
   const reader = loser;
-  await expect(reader.page.getByTestId('exchange-feed')).toContainText('담임 선생님께 먼저');
-  await reader.page.locator('details', { hasText: '전체 발언 기록' }).first().locator('summary').click();
-  await expect(reader.page.locator('.transcript')).toContainText('담임 선생님께 먼저');
+  await expect(reader.page.getByTestId('question-list')).toContainText('담임 선생님께 먼저');
   await expect(reader.page.locator('.line-tools')).toHaveCount(0); // Only the teacher edits.
-  await expect(reader.page.locator('.transcript')).not.toContainText('닥쳐');
+  await expect(reader.page.locator('body')).not.toContainText('닥쳐');
 
   step('the time limit frees the microphone by itself');
   await take(a, 'question');
@@ -272,18 +287,20 @@ try {
   step('teacher pauses with the microphone on, resumes and moves to the last reasoning');
   await take(a, 'question');
   await teacher.page.getByRole('button', { name: '일시정지' }).click();
-  await expect(students[4].page.locator('.todo-callout.paused')).toBeVisible();
+  await expect(students[4].page.getByTestId('pause-overlay')).toBeVisible();
   await expect(a.page.getByTestId('mic-question')).toHaveAttribute('aria-pressed', 'false');
   await expect(a.page.getByTestId('mic-question')).toBeDisabled();
   await teacher.page.getByRole('button', { name: '재개' }).click();
-  await expect(students[4].page.locator('.todo-callout.paused')).toHaveCount(0);
+  await expect(students[4].page.getByTestId('pause-overlay')).toHaveCount(0);
   await micFree();
   await teacher.page.getByTestId('next-phase').click();
   for (const student of students) await expect(phaseTitle(student)).toContainText('최후 추론');
   await take(c, 'opinion');
   await say('사건 이야기를 할 때 대답을 미룬 사람이 수상해요.');
   await expect(teacher.page.locator('.transcript')).toContainText('대답을 미룬 사람');
-  await expect(a.page.getByTestId('exchange-row').last()).toContainText(`${c.nickname} 의견`);
+  // The last reasoning's opinions come first on the students' screens.
+  await expect(a.page.getByTestId('question').first()).toContainText('대답을 미룬 사람');
+  await expect(a.page.getByTestId('question').first()).toContainText(c.nickname);
   await c.page.getByTestId('mic-opinion').click();
   await micFree();
 
@@ -293,14 +310,18 @@ try {
   await expect(teacher.page.getByTestId('review-badge')).toContainText('1');
   await expect(teacher.page.locator('body')).not.toContainText('닥쳐');
   await shot(teacher, 'teacher-classroom');
-  await teacher.page.getByTestId('present-toggle').click();
+  // The classroom display covers the teacher's controls; it has its own close button.
+  await teacher.page.getByTestId('class-screen').getByRole('button', { name: '교실 화면 닫기' }).click();
+  await expect(teacher.page.getByTestId('class-screen')).toHaveCount(0);
 
   step('the teacher decides about the held line');
   await teacher.page.getByTestId('moderation-toggle').click();
   await expect(teacher.page.getByTestId('moderation-entry')).toContainText('닥쳐');
   await teacher.page.getByRole('button', { name: '공개하지 않기' }).click();
-  // Nothing left to review: the moderation panel steps aside until the next held line.
-  await expect(teacher.page.getByTestId('moderation-toggle')).toHaveCount(0);
+  // Nothing left to review; the decision stays in the record of checks.
+  await expect(teacher.page.getByTestId('moderation-toggle')).not.toContainText('확인 필요');
+  await expect(teacher.page.getByTestId('moderation-entry')).toContainText('공개하지 않음');
+  await expect(teacher.page.getByTestId('review-badge')).toHaveCount(0);
 
   step('vote for the switcher');
   await teacher.page.getByTestId('next-phase').click();
@@ -310,20 +331,24 @@ try {
     const target = student === switcher ? students.find((s) => s !== switcher) : switcher;
     await student.page.locator('.candidate', { hasText: target.nickname }).click();
     if (student === students[5]) await shot(student, 'student-vote');
-    await student.page.getByRole('button', { name: '이대로 투표하기' }).click();
+    await expect(student.page.getByTestId('vote-done')).toBeVisible(); // A pick is saved as it is made.
   }
+  // Votes can change until the clock runs out; the teacher closes the vote once everyone has voted.
+  await teacher.page.getByTestId('next-phase').click();
 
   step('reveal and end; no real-opinion step afterwards');
   for (const who of [teacher, ...students]) {
     await expect(who.page.getByTestId('reveal')).toBeVisible();
-    await expect(who.page.locator('.switcher-name strong')).toHaveText(switcher.nickname);
+    // Students see the switcher's figure (named "나" on the switcher's own screen); the teacher a summary line.
+    if (who === teacher) await expect(who.page.locator('.reveal-summary-who')).toContainText(switcher.nickname);
+    else await expect(who.page.getByTestId('reveal-switcher')).toContainText(who === switcher ? '나' : switcher.nickname);
     await expect(who.page.locator('body')).not.toContainText(/1순위|2순위|최종 의견|진짜 의견|입장 변화/);
   }
-  await expect(students[0].page.getByTestId('reveal')).toContainText('역할 전환자를 찾아냈어요');
+  await expect(students[students[0] === switcher ? 1 : 0].page.getByTestId('reveal-headline')).toHaveText('전환자를 찾았어요!');
   await shot(students[0], 'student-reveal');
   await teacher.page.getByRole('button', { name: '게임 종료' }).click();
   await expect(teacher.page.getByTestId('game-summary')).toContainText('참여 인원 6명');
-  await expect(students[0].page.getByText('게임이 끝났어요. 참여해 줘서 고마워요!').first()).toBeVisible();
+  await expect(students[0].page.getByTestId('result-popup')).toContainText('게임이 끝났어요');
   await expect(students[0].page.locator('#memo-text')).toBeVisible(); // The memo stays to the end of the game.
   await shot(teacher, 'teacher-ended');
 

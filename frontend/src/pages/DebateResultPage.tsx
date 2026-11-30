@@ -79,7 +79,7 @@ export default function DebateResultPage() {
                 <li key={p.uid}>
                   <strong>{p.nickname}</strong>
                   <span className="muted small">{roleName(d.topic, p.roleId) || "역할 없음"}</span>
-                  {switchers.has(p.uid) && <span className="pill warn">역할 전환자</span>}
+                  {switchers.has(p.uid) && <span className="pill warn">전환자</span>}
                 </li>
               ))}
             </ul>

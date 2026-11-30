@@ -26,6 +26,9 @@ class Settings(Input):
     switcherCount: Literal[1, 2] | None = None
     phaseSeconds: PhaseSeconds | None = None
     micSeconds: MicSeconds | None = None
+    # "voice": the speaker's microphone is transcribed. "typed": nobody's microphone is recorded and the
+    # speaker writes down what they said (for classrooms where several groups' voices run together).
+    capture: Literal["voice", "typed"] | None = None
 
     @model_validator(mode="after")
     def one_topic_choice(self):
@@ -39,6 +42,34 @@ class CreateRoom(Settings):
     def topic_required(self):
         if not self.topicId and not self.randomTopic:
             raise ValueError("주제를 고르거나 무작위 주제를 선택해 주세요.")
+        return self
+
+
+class CreateClass(CreateRoom):
+    """One lesson, several groups: every group is its own game room with the same topic and settings."""
+    groups: int = Field(ge=2, le=8)
+
+
+class JoinClass(Input):
+    nickname: str = Field(min_length=1, max_length=12)
+    code: str = Field(pattern=r"^[A-Za-z0-9]{6}$")
+    # The group the student sits in (0-based). Left out, the server seats them in the emptiest group.
+    group: int | None = Field(default=None, ge=0, le=7)
+
+
+class LookupClass(Input):
+    code: str = Field(pattern=r"^[A-Za-z0-9]{6}$")
+
+
+class ClassAction(Input):
+    """The same teacher control sent to every group at once. Each group still keeps its own clock."""
+    action: Literal["intro", "start", "pause", "resume", "end"]
+    step: Literal["waiting", "briefing", "rules", "roles"] | None = None
+
+    @model_validator(mode="after")
+    def intro_step(self):
+        if (self.action == "intro") != (self.step is not None):
+            raise ValueError("영상 단계를 옮길 때만 step을 보내 주세요.")
         return self
 
 

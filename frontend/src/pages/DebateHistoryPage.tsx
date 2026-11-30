@@ -7,7 +7,7 @@ import type { Reveal } from "../types/game";
 import { useTeacherStorage } from "../features/teacher/useTeacherStorage";
 
 export const OUTCOME_SHORT: Record<Reveal["outcome"], { label: string; tone: "ok" | "warn" | "muted" }> = {
-  found: { label: "역할 전환자 찾음", tone: "ok" },
+  found: { label: "전환자 찾음", tone: "ok" },
   partial: { label: "일부 찾음", tone: "warn" },
   missed: { label: "들키지 않음", tone: "warn" },
   tie: { label: "득표 동률", tone: "muted" },
@@ -134,7 +134,7 @@ function DebateCard({ debate: d, onDelete }: { debate: PastDebate; onDelete: () 
         </div>
         <strong className="history-topic">{d.topic.shortTitle}</strong>
         <span className="history-title muted small">{d.topic.title}</span>
-        {d.reveal && d.reveal.switchers.length > 0 && <span className="history-switcher small">역할 전환자 · {d.reveal.switchers.map((s) => name(s.uid)).join(", ")}</span>}
+        {d.reveal && d.reveal.switchers.length > 0 && <span className="history-switcher small">전환자 · {d.reveal.switchers.map((s) => name(s.uid)).join(", ")}</span>}
         <div className="history-stats">
           <span>
             <Users size={14} aria-hidden /> {d.participants.length}명

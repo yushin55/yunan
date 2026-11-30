@@ -13,11 +13,12 @@ from app.services.student_report import build_student_reports
 from app.services.moderation import Moderator, Verdict, check_rate, rule_check, validate_text_fields
 from app.services.phase_engine import SPEAKING_PHASES, TIMED_PHASES, advance_if_needed, default_phase_seconds, everyone_read, open_questions, finish_phase, in_qa, mic_kinds, next_turn, now_ms, seated, snapshot, start_phase, transition, viewer
 from app.services.role_assignment import AssignmentError, assign_roles
+from app.services.scoring import recount_points
 
 logger = logging.getLogger(__name__)
 
 HOST_ACTIONS = {"settings", "intro", "kick", "start", "pause", "resume", "next", "skip-phase", "speaker", "extend", "end", "review", "line-edit", "line-delete", "open-questions"}
-STUDENT_ACTIONS = {"preferences", "confirm-role", "read-event", "end-turn", "mic-on", "mic-off", "vote"}
+STUDENT_ACTIONS = {"preferences", "confirm-role", "read-event", "end-turn", "mic-on", "mic-off", "vote", "withdraw-line"}
 MAX_LINES = 300
 MAX_LOG = 100
 MAX_FLOORS = 300  # The log of who spoke lives in the room document, which has a size limit.
@@ -28,7 +29,7 @@ AUTO_START_MS = 3000  # Same 3, 2, 1 the screens show once everyone has picked t
 
 
 def _student(uid, nickname, seat, now):
-    return {"uid": uid, "nickname": nickname, "seat": seat, "joinedAt": now, "connectedAt": now, "prefsDone": False, "submitted": []}
+    return {"uid": uid, "nickname": nickname, "seat": seat, "joinedAt": now, "connectedAt": now, "prefsDone": False, "submitted": [], "points": 0, "spoke": 0, "score": {"question": 0, "answer": 0, "guess": 0, "hide": 0}}
 
 
 def _private():
@@ -55,7 +56,11 @@ class GameService:
     # ── Rooms ────────────────────────────────────────────────────────────────
     def create(self, uid, data):
         now = self.clock()
-        topic = self._choose_topic(data, current=None)
+        state = self.new_state(uid, data, now, self._choose_topic(data, current=None))
+        return snapshot(self.repository.create(state, uid, now), uid)
+
+    def new_state(self, uid, data, now, topic, group=None):
+        """A fresh room in its lobby. `group` puts it in a class: {classId, classCode, index, name}."""
         config = load_game_config()
         room_id = uuid.uuid4().hex
         state = {
@@ -64,7 +69,7 @@ class GameService:
                 "hostUid": uid, "phase": "lobby", "phaseVersion": 0, "phaseEndsAt": None, "paused": False, "pausedRemainingMs": None,
                 "participantCount": 0, "minStudents": config["minStudents"], "maxStudents": config["maxStudents"],
                 "topicId": topic["topicId"], "topic": public_topic(topic), "event": None, "turn": None, "floor": None,
-                "settings": self._settings(data, {"switcherCount": config["defaultSwitcherCount"], "phaseSeconds": default_phase_seconds(), "micSeconds": config["micSeconds"]}),
+                "settings": self._settings(data, {"switcherCount": config["defaultSwitcherCount"], "phaseSeconds": default_phase_seconds(), "micSeconds": config["micSeconds"], "capture": "voice"}),
                 "createdAt": now, "updatedAt": now, "endedAt": None,
                 # The videos before the game: the teacher moves everyone through them together.
                 "intro": {"step": "waiting", "startedAt": None},
@@ -74,7 +79,9 @@ class GameService:
             "votes": {}, "rounds": {"transcript": []}, "turnLog": {}, "transcriptRev": 0,
             "eventCard": None, "assignment": None, "rate": {}, "seq": 0,
         }
-        return snapshot(self.repository.create(state, uid, now), uid)
+        if group:
+            state["room"]["group"] = dict(group)
+        return state
 
     def join(self, uid, data):
         validate_text_fields(data)
@@ -167,6 +174,8 @@ class GameService:
             turn = self._turn_of(state, version)
             if viewer(state, uid) != "student" or turn["uid"] != uid:
                 raise HTTPException(403, "마이크를 켠 학생의 기기에서만 녹음할 수 있어요.")
+            if state["room"]["settings"].get("capture") == "typed":
+                raise HTTPException(409, "이 게임은 음성을 녹음하지 않고 말한 내용을 글로 남겨요.")
             if self.clock() > turn.get("until", 0) + LATE_AUDIO_MS:
                 raise HTTPException(409, "마이크를 켜고 말한 내용만 기록할 수 있어요.")
             self._check_room_for_line(state)
@@ -195,6 +204,8 @@ class GameService:
         turn of its own, as if they had taken the microphone."""
         validate_text_fields(data)
         state = self.repository.read(room_id)
+        if viewer(state, uid) == "student":
+            return self._own_line(room_id, uid, state, data)
         if viewer(state, uid) != "host":
             raise HTTPException(403, "선생님만 발언 기록을 넣을 수 있어요.")
         text = data["text"].strip()
@@ -214,6 +225,30 @@ class GameService:
                 raise HTTPException(409, "지금 말하는 사람이 없어요.")
             version = state["room"]["phaseVersion"]
         return self._post_line(room_id, uid, text, version, "typed")
+
+    def _own_line(self, room_id, uid, state, data):
+        """The speaker writes down what they just said: when the microphone cannot be used, or when
+        several groups in one classroom are too loud to record. Only for a turn that is (or just was)
+        their own, and it goes through the same expression check as speech, AI included."""
+        if data.get("targetUid") not in (None, uid) or data.get("kind"):
+            raise HTTPException(403, "내 발언만 적을 수 있어요.")
+        version = data.get("phaseVersion")
+        floor = state["room"].get("floor")
+        if version is None:
+            version = floor["version"] if floor and floor["uid"] == uid else None
+        if version is None:
+            raise HTTPException(409, "마이크를 켠 차례에만 말한 내용을 적을 수 있어요.")
+        turn = self._turn_of(state, version)
+        if turn["uid"] != uid:
+            raise HTTPException(403, "내 차례에 말한 내용만 적을 수 있어요.")
+        if self.clock() > turn.get("until", 0) + LATE_AUDIO_MS:
+            raise HTTPException(409, "말한 지 오래된 차례라 적을 수 없어요. 선생님께 부탁해 주세요.")
+
+        def gate(fresh):
+            check_rate(fresh["rate"].setdefault(uid, {}), self.clock())
+
+        self.repository.mutate(room_id, gate)
+        return self._post_line(room_id, uid, data["text"].strip()[:LINE_LIMIT], version, "self")
 
     @staticmethod
     def _statement_turn(state, target):
@@ -239,6 +274,8 @@ class GameService:
         # The teacher is the one who reviews: their own typing gets only the quick local word check,
         # so it is never stuck waiting on (or held back by) the AI.
         verdict = (rule_check(text) or Verdict("ok", "teacher")) if source == "typed" else self.moderator.review(text)
+        if source == "self":
+            source = "typed"  # Written, not heard; the AI check above still ran, as for speech.
         outcome = {}
 
         def update(state):
@@ -523,6 +560,7 @@ class GameService:
         line = self._line(state, data["lineId"])
         state["rounds"]["transcript"].remove(line)
         state["transcriptRev"] = state.get("transcriptRev", 0) + 1
+        recount_points(state)
 
     # ── Student actions ──────────────────────────────────────────────────────
     def _student_action(self, state, uid, action, data, now):
@@ -549,6 +587,19 @@ class GameService:
                 participant["submitted"].append("event")
                 if everyone_read(state):
                     open_questions(state, now)
+            return None
+        if action == "withdraw-line":
+            # Several groups in one room: the transcriber sometimes writes down the next group's
+            # voice as the speaker's words. The speaker knows best what they said, so they can take
+            # such a line back from their own recent turn (and its points with it) and write theirs.
+            line = self._line(state, data["lineId"])
+            if line["uid"] != uid:
+                raise HTTPException(403, "내 발언만 지울 수 있어요.")
+            if now > self._turn_of(state, line["turn"]).get("until", 0) + LATE_AUDIO_MS:
+                return "말한 지 오래된 발언이라 지울 수 없어요. 선생님께 부탁해 주세요."
+            state["rounds"]["transcript"].remove(line)
+            state["transcriptRev"] = state.get("transcriptRev", 0) + 1
+            recount_points(state)
             return None
         if room["paused"]:
             return "선생님이 진행을 잠시 멈췄어요. 다시 시작하면 이어서 할 수 있어요."
@@ -644,6 +695,7 @@ class GameService:
         # A line that arrived or was approved late goes back to where it was said.
         lines.sort(key=lambda l: (l["turn"], LATEST if l.get("clip") is None else l["clip"], int(l["id"][1:])))
         state["transcriptRev"] = state.get("transcriptRev", 0) + 1
+        recount_points(state)
 
     def _log(self, state, entry, status, verdict):
         log = state["host"]["moderation"]
@@ -672,9 +724,11 @@ class GameService:
         result = copy.deepcopy(current)
         if data.get("micSeconds") is not None:
             result["micSeconds"] = data["micSeconds"]
+        if data.get("capture") is not None:
+            result["capture"] = data["capture"]
         if data.get("switcherCount") is not None:
             if data["switcherCount"] not in config["switcherCounts"]:
-                raise HTTPException(422, "역할 전환자는 1명 또는 2명으로 정할 수 있어요.")
+                raise HTTPException(422, "전환자는 1명 또는 2명으로 정할 수 있어요.")
             result["switcherCount"] = data["switcherCount"]
         bounds = config["phaseSecondsRange"]
         for phase, seconds in (data.get("phaseSeconds") or {}).items():

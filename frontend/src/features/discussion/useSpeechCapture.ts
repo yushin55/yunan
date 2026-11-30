@@ -55,6 +55,8 @@ export function useSpeechCapture({
   const [interim, setInterim] = useState("");
   const [pending, setPending] = useState(0);
   const [failed, setFailed] = useState(0);
+  // Clips heard but not sent: too quiet to be this device's speaker (most likely another group's voice).
+  const [dropped, setDropped] = useState(0);
   // Why the last clip failed, as the server put it: a broken AI key looks very different from a slow network.
   const [reason, setReason] = useState("");
   const stopRef = useRef<(() => void) | null>(null);
@@ -111,6 +113,7 @@ export function useSpeechCapture({
     listeningRef.current = listening;
     clipVersion.current = version;
     if (listening) heardVersion.current = version;
+    if (listening) setDropped(0);
     if (!listening) {
       setLevel(0);
       setInterim("");
@@ -118,7 +121,10 @@ export function useSpeechCapture({
   }, [version, listening]);
 
   const startServer = useCallback(async () => {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    // No automatic gain: whenever the speaker pauses it turns the room (and the next group's voices)
+    // up to the speaker's level, and then their level no longer tells them apart. The clip is brought
+    // to a good level after the other voices are muted instead (audio.ts).
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1 } });
     const context = new AudioContext();
     await context.audioWorklet.addModule("/pcm-capture.worklet.js");
     await context.resume();
@@ -138,6 +144,7 @@ export function useSpeechCapture({
       queue.current.push({ audio: wavBase64(frames, rate), version: clipVersion.current, clip: clipNumber.current });
       drain();
     });
+    chunks.onDrop = () => setDropped((n) => n + 1);
     chunker.current = chunks;
     flushRef.current = () => chunks.flush();
     let shown = 0;
@@ -232,5 +239,5 @@ export function useSpeechCapture({
 
   useEffect(() => close, [close]);
 
-  return { status, level, interim, pending, failed, reason, start, stop };
+  return { status, level, interim, pending, failed, reason, dropped, start, stop };
 }

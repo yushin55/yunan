@@ -108,7 +108,7 @@ def test_service_blocks_start_and_explains_when_candidates_are_short(game, monke
     choose(service, rid, {uid: (0, 1) for uid in uids})
 
     def short(*args, **kwargs):
-        raise AssignmentError("not_enough_candidates", "역할 전환자 수를 1명으로 바꿔 주세요.")
+        raise AssignmentError("not_enough_candidates", "전환자 수를 1명으로 바꿔 주세요.")
 
     monkeypatch.setattr("app.services.game.assign_roles", short)
     with pytest.raises(HTTPException) as error:

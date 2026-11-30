@@ -55,7 +55,7 @@ export function opinionLine(suspect: string, rng: Rng) {
   return pick(
     [
       `저는 ${suspect}님이 좀 의심돼요. 입장 발표가 너무 두루뭉술했거든요.`,
-      `${suspect}님이 역할 전환자 같아요. 사건 이야기를 할 때 내용을 잘 모르는 것 같았어요.`,
+      `${suspect}님이 전환자 같아요. 사건 이야기를 할 때 내용을 잘 모르는 것 같았어요.`,
       `${suspect}님은 자기 역할의 걱정을 한 번도 구체적으로 말하지 않았어요. 그래서 의심돼요.`,
     ],
     rng,

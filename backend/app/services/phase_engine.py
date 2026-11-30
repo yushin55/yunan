@@ -23,6 +23,7 @@ import time
 from fastapi import HTTPException
 
 from app.repositories.topics import load_game_config
+from app.services.scoring import recount_points, vote_points
 from app.services.voting import build_reveal
 
 PHASES = ["lobby", "role", "statement", "event", "deduce", "vote", "reveal", "ended"]
@@ -148,7 +149,9 @@ def finish_phase(state: dict, now: int) -> None:
     elif phase == "statement":
         deal_event(state)
     elif phase == "vote":
-        state["rounds"]["reveal"] = build_reveal(state)
+        reveal = build_reveal(state)
+        state["rounds"]["reveal"] = {**reveal, "points": vote_points(reveal)}
+        recount_points(state)
         room["event"] = copy.deepcopy(state["eventCard"])  # Everyone, switchers too, sees it with the result.
     start_phase(state, PHASES[PHASES.index(phase) + 1], now)
 

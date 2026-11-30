@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { Box, Pause, Timer, UserRound, Wifi, WifiOff } from "lucide-react";
 import type { Room } from "../types/game";
 import { PHASE_ORDER, PHASE_SHORT } from "../features/game/phases";
@@ -17,6 +18,8 @@ export default function GameBar({
   onToggle3d,
   online,
   extra,
+  group,
+  points,
 }: {
   room: Room;
   offset: number;
@@ -29,8 +32,13 @@ export default function GameBar({
   online: boolean;
   /** Extra controls (practice mode's stand-in teacher buttons). */
   extra?: React.ReactNode;
+  /** In a class with several groups: which group this is. */
+  group?: string;
+  /** My points for speaking. Each time they go up, the gain shows for a moment. */
+  points?: number;
 }) {
   const timer = usePhaseTimer(room, offset);
+  const gain = usePointGain(points);
   const index = STEPS.indexOf(room.phase === "ended" ? "reveal" : room.phase === "rebuttal" ? "event" : room.phase);
   const urgent = !timer.paused && timer.remaining !== null && timer.remaining <= 10;
   return (
@@ -51,6 +59,21 @@ export default function GameBar({
         )}
         <span className="bar-spacer" />
         {extra && <div className="bar-extra">{extra}</div>}
+        {group && (
+          <span className="group-chip" data-testid="my-group">
+            {group}
+          </span>
+        )}
+        {points !== undefined && room.phase !== "lobby" && (
+          <span className={`points-chip${gain ? " bump" : ""}`} data-testid="my-points" title="질문·답변이 기록될 때마다 1점씩 쌓여요">
+            점수 {points}
+          </span>
+        )}
+        {gain && (
+          <span className="points-toast" key={gain.at} role="status">
+            +{gain.amount}점
+          </span>
+        )}
         {roleLabel ? (
           <button className={`role-chip${switcher ? " switcher" : ""}`} onClick={onRole} aria-label={`내 역할 ${roleLabel} 보기`} data-testid="role-chip">
             <UserRound size={15} aria-hidden />
@@ -77,4 +100,19 @@ export default function GameBar({
       </ol>
     </header>
   );
+}
+
+/** How many points were just added, for a moment after they were. */
+function usePointGain(points?: number) {
+  const last = useRef(points);
+  const [gain, setGain] = useState<{ amount: number; at: number } | null>(null);
+  useEffect(() => {
+    const before = last.current;
+    last.current = points;
+    if (points === undefined || before === undefined || points <= before) return;
+    setGain({ amount: points - before, at: Date.now() });
+    const t = setTimeout(() => setGain(null), 2200);
+    return () => clearTimeout(t);
+  }, [points]);
+  return gain;
 }

@@ -350,6 +350,8 @@ details.float-pop[open] > summary { margin-bottom: 8px; }
 @keyframes hand-live { 50% { opacity: 0.35; } }
 /* The lifted card, shown big above the hand with its summary. */
 .deck-card.peek { position: absolute; z-index: 2; left: 50%; bottom: calc(100% + 6px); width: min(300px, calc(100% - 20px)); min-height: 0; max-height: 55vh; overflow-y: auto; transform: translateX(-50%); cursor: default; pointer-events: auto; animation: peek-up 180ms ease-out; }
+/* A lifted card is what the player chose to read: it comes above the side panels (on a phone they overlap). */
+.card-deck:has(.deck-card.peek) { z-index: 6; }
 .deck-card.peek:hover { transform: translateX(-50%); }
 @keyframes peek-up { from { opacity: 0; transform: translate(-50%, 16px); } to { opacity: 1; transform: translateX(-50%); } }
 .deck-card-close { display: grid; place-items: center; margin-left: auto; padding: 4px; border: 0; border-radius: 8px; background: transparent; color: #6e5f49; cursor: pointer; }
@@ -549,3 +551,21 @@ details.teacher-fold[open] > summary { margin-bottom: 12px; }
 .speaker-stage.compact .speaker-timer strong { font-size: 1.6rem; }
 .speaker-stage.compact .speaker-queue li > span, .speaker-stage.compact .speaker-queue li > button { min-height: 38px; padding: 4px 14px; font-size: 0.98rem; }
 .student-card header strong { white-space: nowrap; }
+
+/* The final score table at the end of the result. */
+.score-table { display: grid; gap: 6px; margin-top: 8px; }
+.score-table h3 { margin: 0; }
+.score-table table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.score-table th, .score-table td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--line); }
+.score-table thead th { font-weight: 600; color: var(--muted); font-size: 0.8rem; }
+.score-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.score-table .total { font-weight: 700; color: var(--gold); }
+.score-table tr.mine th, .score-table tr.mine td { background: var(--bg-2); }
+.score-table p { margin: 0; }
+.result-popup .score-table table { font-size: 0.82rem; }
+.result-popup .score-table th, .result-popup .score-table td { padding: 4px 6px; }
+
+/* "나중에" in the lobby leaves this to come back to the microphone's permission. */
+.mic-prep-reopen { position: fixed; left: 16px; bottom: 16px; z-index: 55; display: inline-flex; align-items: center; gap: 6px; }
+[data-testid="mic-prep"] { display: grid; gap: 10px; }
+[data-testid="mic-prep"] p { margin: 0; }

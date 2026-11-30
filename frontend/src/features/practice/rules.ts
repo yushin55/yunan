@@ -74,6 +74,14 @@ export function buildReveal(uids: string[], assigned: Record<string, Assigned>, 
   };
 }
 
+/** As on the server (scoring.py): 4 points for each switcher named; a switcher who did not get the most votes, 4. */
+export const VOTE_POINTS = { guess: 4, hide: 4 };
+export function votePoints(reveal: Reveal) {
+  const switchers = new Set(reveal.switchers.map((s) => s.uid));
+  const named = new Set([...reveal.topVoted, ...reveal.tiedUids]);
+  return reveal.ballots.map((b) => ({ uid: b.uid, guess: b.correct * VOTE_POINTS.guess, hide: switchers.has(b.uid) && !named.has(b.uid) ? VOTE_POINTS.hide : 0 }));
+}
+
 type Category = "profanity" | "personal_attack" | "mockery";
 const START = "(?<![가-힣ㄱ-ㅎA-Za-z])";
 const SEP = "[\\d_*.\\-~!@#$%^&()+=]{0,2}";

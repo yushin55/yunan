@@ -1,4 +1,5 @@
 import { chromium, expect as baseExpect } from '@playwright/test';
+import { fillTeacherProfile } from './_teacher-profile.mjs';
 
 // The teacher features from main must work with front's phase and voting changes.
 const expect = baseExpect.configure({ timeout: 15000 });
@@ -19,6 +20,7 @@ async function contextFor(viewport) {
   const login = await context.newPage();
   await login.goto(`${origin}/teacher/history`);
   await login.getByTestId('login-test').click();
+  await fillTeacherProfile(login);
   await expect(login.getByTestId('history-page')).toBeVisible();
   await login.close();
   return context;

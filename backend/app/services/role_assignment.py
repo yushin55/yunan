@@ -37,7 +37,7 @@ def assign_roles(role_ids: list[str], preferences: dict[str, tuple[str, str]], s
     if len(candidates) < switcher_count:
         raise AssignmentError(
             "not_enough_candidates",
-            f"가장 많이 선택된 1순위 역할을 고른 학생이 {switcher_count}명보다 적어서 역할 전환자를 {switcher_count}명 뽑을 수 없어요. 역할 전환자 수를 1명으로 바꿔 주세요.",
+            f"가장 많이 선택된 1순위 역할을 고른 학생이 {switcher_count}명보다 적어서 전환자를 {switcher_count}명 뽑을 수 없어요. 전환자 수를 1명으로 바꿔 주세요.",
         )
     switchers = rng.sample(candidates, switcher_count)
 
@@ -45,7 +45,7 @@ def assign_roles(role_ids: list[str], preferences: dict[str, tuple[str, str]], s
     for uid in switchers:
         options = [role for role in role_ids if role not in preferences[uid]]
         if not options:
-            raise AssignmentError("no_unpreferred_role", "역할 전환자에게 줄 수 있는, 본인이 고르지 않은 역할이 없어요. 주제의 역할 구성을 확인해 주세요.")
+            raise AssignmentError("no_unpreferred_role", "전환자에게 줄 수 있는, 본인이 고르지 않은 역할이 없어요. 주제의 역할 구성을 확인해 주세요.")
         assignments[uid] = {"roleId": rng.choice(options), "isSwitcher": True, "preferenceRank": None}
 
     load = Counter(a["roleId"] for a in assignments.values())

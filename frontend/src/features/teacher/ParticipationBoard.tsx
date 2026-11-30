@@ -187,6 +187,7 @@ export function GameSummary({ participants, rounds }: { participants: Participan
     ...(talked("rebuttal") ? [["반론", `${talked("rebuttal")}/${total}명 · ${turnsSpoken(rounds, "rebuttal")}차례`]] : []),
     ["최후 추론", `${talked("deduce")}/${total}명 · ${turnsSpoken(rounds, "deduce")}차례`],
     ["투표", `${rounds.reveal ? rounds.reveal.ballots.filter((b) => b.voted).length : has("vote")}/${total}명`],
+    ["점수", [...participants].sort((a, b) => (b.points ?? 0) - (a.points ?? 0)).map((p) => `${p.nickname} ${p.points ?? 0}`).join(" · ")],
   ];
   return (
     <section className="panel summary" data-testid="game-summary">
@@ -247,6 +248,7 @@ export function ParticipationGrid({ room, participants, rounds, serverNow, speak
               <th scope="col" className="num">답변</th>
               {showOpinion && <th scope="col" className="num">의견</th>}
               {showVote && <th scope="col" className="num">투표</th>}
+              <th scope="col" className="num" title="질문·답변 1점씩, 결과 공개 때 추리 점수가 더해져요">점수</th>
               <th scope="col" className="num">연결</th>
             </tr>
           </thead>
@@ -284,6 +286,9 @@ export function ParticipationGrid({ room, participants, rounds, serverNow, speak
                   <td className="num">{answer || <span className="no">0</span>}</td>
                   {showOpinion && <td className="num">{opinion || <span className="no">0</span>}</td>}
                   {showVote && <td className="num">{voted ? "했음" : <span className="no">–</span>}</td>}
+                  <td className="num" data-testid="points">
+                    <strong>{p.points ?? 0}</strong>
+                  </td>
                   <td className="num">
                     <span className={online ? "online" : "offline"}>{online ? "접속" : "끊김"}</span>
                   </td>
@@ -300,6 +305,7 @@ export function ParticipationGrid({ room, participants, rounds, serverNow, speak
               <td className="num">{sum("answer")}명</td>
               {showOpinion && <td className="num">{sum("opinion")}명</td>}
               {showVote && <td className="num">{people.filter((x) => x.voted).length}</td>}
+              <td className="num">{participants.reduce((sum, p) => sum + (p.points ?? 0), 0)}</td>
               <td />
             </tr>
           </tfoot>

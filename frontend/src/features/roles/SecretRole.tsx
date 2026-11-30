@@ -8,7 +8,7 @@ export function IdentityBanner({ me }: { me: Me }) {
     <div className="identity switcher" data-testid="identity">
       <VenetianMask size={22} aria-hidden />
       <div>
-        <strong>당신은 역할 전환자예요</strong>
+        <strong>당신은 전환자예요</strong>
         <span>내가 고르지 않은 역할을 맡았어요. 이 역할의 입장에서 자연스럽게 말해 정체를 들키지 마세요.</span>
       </div>
     </div>
@@ -17,7 +17,7 @@ export function IdentityBanner({ me }: { me: Me }) {
       <Search size={22} aria-hidden />
       <div>
         <strong>당신은 일반 참가자예요</strong>
-        <span>누가 역할 전환자인지 찾아보세요.</span>
+        <span>누가 전환자인지 찾아보세요.</span>
       </div>
     </div>
   );

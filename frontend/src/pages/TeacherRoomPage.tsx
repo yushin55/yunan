@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import type { Intro, IntroStep, Participant, Role, Room, Rounds } from "../types/game";
 import IssueBriefing from "../features/briefing/IssueBriefing";
 import RulesVideo from "../features/briefing/RulesVideo";
@@ -195,9 +196,20 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
           <span className="topic-chip" title={room.topic.title}>
             {room.topic.title}
           </span>
+          {/* A practice class has its own way back, among the practice controls. */}
+          {room.group && !practice && (
+            <Link className="button ghost small" to={`/class/${room.group.classId}`} data-testid="back-to-class">
+              모든 모둠 보기
+            </Link>
+          )}
+          {room.group && (
+            <span className="group-chip" data-testid="group-name">
+              {room.group.name}
+            </span>
+          )}
           {!practice && (
             <span className="code-chip">
-              방 코드 <strong>{room.code}</strong>
+              {room.group ? "수업 코드" : "방 코드"} <strong>{room.group?.classCode ?? room.code}</strong>
             </span>
           )}
           {toReview > 0 && (
@@ -290,7 +302,7 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
                 </span>
               </div>
               <div className="lobby-join-body">
-                {practice ? <p className="muted small lobby-join-note">연습 방이에요.</p> : <RoomCode code={room.code} large />}
+                {practice ? <p className="muted small lobby-join-note">연습 방이에요.</p> : room.group ? <RoomCode code={room.group.classCode} label="수업 코드" large /> : <RoomCode code={room.code} large />}
                 <div className="lobby-join-list">
                   <ParticipationBoard
                     room={room}
@@ -358,7 +370,8 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
           {phase !== "lobby" && !finished && (
             <div className="live-board">
               <div className="live-left">
-                {speaking && (
+                {/* On a free open floor there is nobody to show: no empty box. */}
+                {speaking && (room.floor || room.turn) && (
                   <section className="panel stage-panel">
                     <SpeakerStage room={room} participants={participants} offset={offset} busy={busy} onCall={(uid) => void action("speaker", { targetUid: uid, phaseVersion: room.phaseVersion })} />
                   </section>
@@ -366,7 +379,7 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
                 {event && (phase === "event" || phase === "deduce") && (
                   <>
                     <EventCard event={event} collapsible defaultOpen={false} />
-                    <p className="muted small event-secret-note">역할 전환자에게는 사건 카드가 보이지 않아요. 소리 내어 읽거나 교실 화면에 띄우지 마세요.</p>
+                    <p className="muted small event-secret-note">전환자에게는 사건 카드가 보이지 않아요. 소리 내어 읽거나 교실 화면에 띄우지 마세요.</p>
                   </>
                 )}
                 {roster}
@@ -455,7 +468,7 @@ function ClassScreen({ room, participants, rounds, offset, onClose, busy, onIntr
               {/* The card itself is only on each student's own screen: a role switcher may be watching this one. */}
               {room.reading && (
                 <section className="class-screen-event" data-testid="class-event">
-                  <p className="class-screen-reading">사건 카드는 각자 화면에서만 볼 수 있어요. 역할 전환자에게는 보이지 않아요.</p>
+                  <p className="class-screen-reading">사건 카드는 각자 화면에서만 볼 수 있어요. 전환자에게는 보이지 않아요.</p>
                   <p className="class-screen-reading">
                     사건 카드를 읽는 중이에요 · {participants.filter((p) => p.submitted.includes("event")).length}/{participants.length}명
                   </p>

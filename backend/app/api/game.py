@@ -27,7 +27,7 @@ for name, schema in [("settings", Settings), ("intro", Intro), ("kick", Kick), (
     register(name, schema, action(name))
 
 # Student actions.
-for name, schema in [("preferences", Preferences), ("confirm-role", Empty), ("read-event", Empty), ("end-turn", Sync), ("mic-on", MicOn), ("mic-off", Sync), ("vote", Vote)]:
+for name, schema in [("preferences", Preferences), ("confirm-role", Empty), ("read-event", Empty), ("end-turn", Sync), ("mic-on", MicOn), ("mic-off", Sync), ("vote", Vote), ("withdraw-line", LineDelete)]:
     register(name, schema, action(name))
 
 # The discussion record. Audio is transcribed and dropped; lines are checked before anyone sees them.

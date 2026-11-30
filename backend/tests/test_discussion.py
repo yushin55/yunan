@@ -383,7 +383,10 @@ def test_only_the_student_holding_the_microphone_can_send_audio(client, game):
         actor[0] = who
         assert api.post(f"/api/rooms/{rid}/speech", json=body).status_code == 403, who
     actor[0] = uids[0]
-    for path, payload in [("line-add", {"text": "내가 쓴 발언"}), ("line-edit", {"lineId": "m1", "text": "고침"}), ("line-delete", {"lineId": "m1"}), ("speaker", {"targetUid": uids[1]}), ("skip-phase", {}), ("summary", {})]:
+    # A student may write down only their own recent turn (see test_classes.py); this one is long over.
+    assert api.post(f"/api/rooms/{rid}/line-add", json={"text": "내가 쓴 발언"}).status_code == 409
+    assert api.post(f"/api/rooms/{rid}/line-add", json={"text": "남의 발언", "targetUid": uids[1]}).status_code == 403
+    for path, payload in [("line-edit", {"lineId": "m1", "text": "고침"}), ("line-delete", {"lineId": "m1"}), ("speaker", {"targetUid": uids[1]}), ("skip-phase", {}), ("summary", {})]:
         assert api.post(f"/api/rooms/{rid}/{path}", json=payload).status_code == 403, path
 
 

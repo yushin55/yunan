@@ -57,6 +57,9 @@ export default function HomePage() {
 
       <footer className="title-footer">
         <span>6–8명 · 약 15분 · 학생은 로그인 없이 참여</span>
+        <Link to="/terms" className="title-footer-link">
+          이용약관
+        </Link>
       </footer>
     </main>
   );

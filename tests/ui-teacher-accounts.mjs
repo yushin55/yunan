@@ -1,4 +1,5 @@
 import { chromium, expect as baseExpect } from '@playwright/test';
+import { fillTeacherProfile } from './_teacher-profile.mjs';
 
 // Run with the Auth/Firestore emulators and a Vite server using VITE_USE_FIREBASE_EMULATORS=true.
 const expect = baseExpect.configure({ timeout: 20000 });
@@ -17,6 +18,7 @@ async function open(account) {
     const firebase = await import('/src/lib/firebase.ts');
     await firebase.signInAsTestTeacher(uid);
   }, account);
+  await fillTeacherProfile(page);
   await expect(page.getByTestId('history-page')).toBeVisible();
   return { page, context };
 }
@@ -51,6 +53,7 @@ try {
   await owner.page.getByRole('button', { name: '로그아웃', exact: true }).click();
   await expect(owner.page.getByTestId('login-google')).toBeVisible();
   await owner.page.evaluate(async (account) => (await import('/src/lib/firebase.ts')).signInAsTestTeacher(account), accountB);
+  await fillTeacherProfile(owner.page);
   await expect(owner.page.getByTestId('history-page')).toBeVisible();
   await expect(owner.page.getByTestId('history-card')).toHaveCount(0);
   await owner.page.goto(`${origin}/teacher/history/${encodeURIComponent(key)}`);

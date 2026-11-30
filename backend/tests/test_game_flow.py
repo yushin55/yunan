@@ -230,13 +230,77 @@ def test_vote_tie_is_reported_without_inventing_a_winner(game):
     assert reveal["topVoted"] == [] and sorted(reveal["tiedUids"]) == sorted(uids[:2])
 
 
+def _vote_and_reveal(service, rid, plan):
+    for voter, target in plan.items():
+        service.action(rid, voter, "vote", {"targets": [target]})
+    service.action(rid, TEACHER, "next", {})
+    state = service.repository.read(rid)
+    return state, {uid: p["score"] for uid, p in state["participants"].items()}
+
+
+def test_who_named_the_switcher_gets_4_and_a_found_switcher_gets_nothing(game):
+    service, _ = game
+    rid, uids = started_room(service)
+    switcher = next(u for u, p in service.repository.read(rid)["privatePlayers"].items() if p["isSwitcher"])
+    other = next(u for u in uids if u != switcher)
+    to_phase(service, rid, "vote")
+    # Everyone but the switcher names the switcher; the switcher names someone else.
+    state, score = _vote_and_reveal(service, rid, {u: (other if u == switcher else switcher) for u in uids})
+    for uid in uids:
+        assert score[uid]["guess"] == (0 if uid == switcher else 4)
+        assert score[uid]["hide"] == 0
+        assert state["participants"][uid]["points"] == sum(score[uid].values())
+    assert state["rounds"]["reveal"]["outcome"] == "found"
+
+
+def test_a_switcher_without_the_most_votes_gets_4(game):
+    service, _ = game
+    rid, uids = started_room(service)
+    switcher = next(u for u, p in service.repository.read(rid)["privatePlayers"].items() if p["isSwitcher"])
+    decoy, helper = [u for u in uids if u != switcher][:2]
+    to_phase(service, rid, "vote")
+    plan = {u: (helper if u == decoy else decoy) for u in uids}
+    plan[helper] = switcher  # One right guess; the decoy still has the most votes.
+    state, score = _vote_and_reveal(service, rid, plan)
+    assert score[switcher]["hide"] == 4 and score[helper]["guess"] == 4
+    assert all(score[u]["guess"] == 0 for u in uids if u != helper)
+    assert state["participants"][switcher]["points"] == 4
+
+
+def test_a_switcher_tied_for_the_most_votes_did_get_the_most(game):
+    service, _ = game
+    rid, uids = started_room(service)
+    switcher = next(u for u, p in service.repository.read(rid)["privatePlayers"].items() if p["isSwitcher"])
+    rest = [u for u in uids if u != switcher]
+    to_phase(service, rid, "vote")
+    # Three for the switcher, three for rest[0].
+    plan = {switcher: rest[0], rest[0]: switcher, rest[1]: switcher, rest[2]: switcher, rest[3]: rest[0], rest[4]: rest[0]}
+    state, score = _vote_and_reveal(service, rid, plan)
+    assert state["rounds"]["reveal"]["tie"] is True
+    assert score[switcher]["hide"] == 0
+    assert [score[u]["guess"] for u in (rest[0], rest[1], rest[2])] == [4, 4, 4]
+
+
+def test_questions_and_answers_keep_their_points_after_the_reveal(game):
+    service, clock = game
+    rid, uids = started_room(service)
+    to_phase(service, rid, "event")
+    service.action(rid, uids[0], "mic-on", {"kind": "question"})
+    service.add_line(rid, TEACHER, {"text": "질문이에요"})
+    service.action(rid, uids[0], "mic-off", {})
+    to_phase(service, rid, "vote")
+    state, score = _vote_and_reveal(service, rid, {})
+    assert score[uids[0]]["question"] == 1
+
+
 def test_no_hidden_opinion_step_after_the_reveal(game):
     service, _ = game
     rid, uids = started_room(service)
     to_phase(service, rid, "reveal")
     state = service.action(rid, TEACHER, "end", {})
     assert state["room"]["phase"] == "ended"
-    for forbidden in ("reflection", "results", "initialPosition", "finalOpinion", "ratings", "score"):
+    # Game points (questions, answers, the vote) are part of the game; a grade of real opinions is not.
+    for forbidden in ("reflection", "results", "initialPosition", "finalOpinion", "ratings"):
         assert forbidden not in str(service.repository.read(rid))
 
 

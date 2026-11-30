@@ -62,7 +62,7 @@ def test_suspicions_in_the_last_reasoning_are_not_evaluated(game):
     speak(service, rid, "기사에 따르면 30%가 불편을 겪어요")
     to_phase(service, rid, "deduce")
     room = service.action(rid, uids[2], "mic-on", {"kind": "opinion"})["room"]
-    clip(service, rid, uids[2], "1번이 역할 전환자 같아요", room["phaseVersion"])
+    clip(service, rid, uids[2], "1번이 전환자 같아요", room["phaseVersion"])
     to_phase(service, rid, "reveal")
     seen = {}
 

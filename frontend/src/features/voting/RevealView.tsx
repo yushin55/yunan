@@ -5,10 +5,10 @@ import BlockAvatar, { lookOf } from "./BlockAvatar";
 
 /** The class's result, said from the detectives' side. A tie names nobody, so nobody was found. */
 const OUTCOME: Record<Reveal["outcome"], { text: string; win: boolean }> = {
-  found: { text: "역할 전환자를 찾았어요!", win: true },
-  partial: { text: "역할 전환자를 한 명만 찾았어요", win: true },
-  missed: { text: "역할 전환자를 못 찾았어요", win: false },
-  tie: { text: "역할 전환자를 못 찾았어요", win: false },
+  found: { text: "전환자를 찾았어요!", win: true },
+  partial: { text: "전환자를 한 명만 찾았어요", win: true },
+  missed: { text: "전환자를 못 찾았어요", win: false },
+  tie: { text: "전환자를 못 찾았어요", win: false },
   no_votes: { text: "투표한 사람이 없어요", win: false },
 };
 
@@ -37,7 +37,7 @@ export default function RevealView({ reveal, participants, topic, myUid, compact
     <div className={`reveal${compact ? " compact" : ""}`} data-testid="reveal">
       <Headline reveal={reveal} myUid={myUid} />
       <div className="reveal-hero">
-        <span className="eyebrow">역할 전환자</span>
+        <span className="eyebrow">전환자</span>
         <div className="reveal-switchers">
           {reveal.switchers.map((sw) => {
             const caught = reveal.topVoted.includes(sw.uid);
@@ -56,7 +56,54 @@ export default function RevealView({ reveal, participants, topic, myUid, compact
       </div>
       <h3>득표 결과</h3>
       <Tally reveal={reveal} participants={participants} />
+      <ScoreTable participants={participants} myUid={myUid} />
     </div>
+  );
+}
+
+/**
+ * The last thing on the result: everyone's score. One point per question and per answer, 4 for each
+ * switcher named in the vote, 4 for a switcher who did not get the most votes. Games saved before
+ * scoring have no `score` and show no table.
+ */
+export function ScoreTable({ participants, myUid }: { participants: Participant[]; myUid?: string }) {
+  const rows = participants.filter((p) => p.score).sort((a, b) => (b.points ?? 0) - (a.points ?? 0) || a.seat - b.seat);
+  if (!rows.length) return null;
+  return (
+    <section className="score-table" data-testid="score-table">
+      <h3>최종 점수</h3>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col" className="num">순위</th>
+            <th scope="col">이름</th>
+            <th scope="col" className="num">질문</th>
+            <th scope="col" className="num">답변</th>
+            <th scope="col" className="num">전환자 추리</th>
+            <th scope="col" className="num">정체 숨기기</th>
+            <th scope="col" className="num">합계</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => {
+            const s = p.score!;
+            const rank = rows.findIndex((q) => (q.points ?? 0) === (p.points ?? 0)) + 1;
+            return (
+              <tr key={p.uid} className={p.uid === myUid ? "mine" : ""} data-testid="score-row">
+                <td className="num">{rank}</td>
+                <th scope="row">{p.uid === myUid ? `${p.nickname} (나)` : p.nickname}</th>
+                <td className="num">{s.question}</td>
+                <td className="num">{s.answer}</td>
+                <td className="num">{s.guess}</td>
+                <td className="num">{s.hide || "-"}</td>
+                <td className="num total">{p.points ?? 0}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="muted small">질문·답변 1번에 1점 · 전환자를 맞히면 4점 · 전환자가 가장 많은 표를 받지 않으면 4점</p>
+    </section>
   );
 }
 
@@ -70,7 +117,7 @@ function Tally({ reveal, participants }: { reveal: Reveal; participants: Partici
         <li key={row.uid} className={switcherIds.has(row.uid) ? "is-switcher" : ""}>
           <span className="who">
             {name(row.uid)}
-            {switcherIds.has(row.uid) && <em>역할 전환자</em>}
+            {switcherIds.has(row.uid) && <em>전환자</em>}
           </span>
           <span className="bar">
             <i style={{ width: `${(row.votes / max) * 100}%` }} />
@@ -89,7 +136,7 @@ export function RevealSummary({ reveal, participants, topic }: { reveal: Reveal;
     <div className="reveal-summary" data-testid="reveal">
       <Headline reveal={reveal} />
       <p className="reveal-summary-who">
-        <VenetianMask size={20} aria-hidden /> 역할 전환자:{" "}
+        <VenetianMask size={20} aria-hidden /> 전환자:{" "}
         {reveal.switchers.map((s, i) => (
           <strong key={s.uid}>
             {i > 0 && ", "}
@@ -98,6 +145,7 @@ export function RevealSummary({ reveal, participants, topic }: { reveal: Reveal;
         ))}
       </p>
       <Tally reveal={reveal} participants={participants} />
+      <ScoreTable participants={participants} />
     </div>
   );
 }

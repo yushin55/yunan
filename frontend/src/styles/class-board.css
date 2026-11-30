@@ -1,0 +1,44 @@
+/* Several groups in one class: the teacher's overview, and the group, points and
+   "not my words" bits on students' screens (loaded everywhere from main.tsx). */
+.class-board { max-width: 1440px; margin: 0 auto; padding: 24px clamp(16px, 3vw, 32px) 48px; display: grid; gap: 18px; }
+.class-board-top { display: flex; gap: 24px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.class-board-top h1 { font-size: clamp(1.4rem, 2.4vw, 2rem); }
+.class-board-controls h2, .class-board-points h2 { font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+.class-board-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.class-board-results { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.9rem; }
+.class-board-results .fail { color: var(--gold); }
+.class-board-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+.group-card { display: grid; gap: 10px; align-content: start; }
+.group-card.live .group-card-now strong { color: var(--gold); }
+.group-card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.group-card-head h3 { margin: 0; font-size: 1.15rem; }
+.group-card-head .net { font-size: 0.8rem; }
+.group-card-stats { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; }
+.group-card-stats div { display: flex; gap: 6px; align-items: baseline; }
+.group-card-stats dt { font-size: 0.75rem; color: var(--muted); }
+.group-card-stats dd { margin: 0; font-weight: 700; }
+.group-card-now { margin: 0; min-height: 1.6em; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.group-card-top { margin: 0; }
+.group-card-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.class-board-points table { width: 100%; }
+.group-chip { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold); font-weight: 700; font-size: 0.85rem; white-space: nowrap; }
+.points-chip { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); font-weight: 700; font-size: 0.85rem; white-space: nowrap; }
+.points-chip.bump { animation: points-bump 0.9s ease-out; }
+@keyframes points-bump { 0% { transform: scale(1.25); color: var(--gold); border-color: var(--gold); } 100% { transform: scale(1); } }
+.points-toast { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); z-index: 60; padding: 8px 16px; border-radius: 999px; background: var(--gold); color: var(--gold-ink); font-weight: 800; box-shadow: 0 8px 24px rgba(0,0,0,0.35); animation: points-toast 2.2s ease-out forwards; pointer-events: none; }
+@keyframes points-toast { 0% { opacity: 0; transform: translate(-50%, 8px); } 12% { opacity: 1; transform: translate(-50%, 0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -6px); } }
+.group-pick { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); margin: 8px 0 12px; }
+.group-pick .button { flex-direction: column; gap: 0; min-height: 64px; }
+.group-pick .button small { font-weight: 500; color: inherit; opacity: 0.8; }
+.mic-write { margin-top: 6px; }
+.mic-typed-note { margin: 6px 0 0; }
+.mic-recent { display: grid; gap: 6px; }
+.mic-recent p { margin: 0; }
+.mic-recent ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mic-recent li { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; }
+.mic-recent li .text-button { white-space: nowrap; }
+.game-bar-row .group-chip, .game-bar-row .points-chip { margin-inline: 3px; }
+
+/* Practice class: the stand-in teacher's own controls above the board. */
+.class-board-practice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.setup .inline-field { margin: 4px 0 0; }

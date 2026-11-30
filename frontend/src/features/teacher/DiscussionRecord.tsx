@@ -58,7 +58,7 @@ export default function DiscussionRecord({
               disabled={busy}
               onEdit={(lineId, text) => void action("line-edit", { lineId, text })}
               onDelete={(lineId) => void action("line-delete", { lineId })}
-              questionsNow={room.phase === "event" || room.turn?.stage === "qa"}
+              questionsNow={room.phase === "event" || room.phase === "deduce" || room.turn?.stage === "qa"}
             />
           </>
         )}

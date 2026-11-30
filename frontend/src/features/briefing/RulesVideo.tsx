@@ -88,7 +88,7 @@ const Diagram = memo(function Diagram({ id }: { id: string }) {
       {id === "assign" && (
         <g className="rv-pop" style={{ animationDelay: "2.8s" }}>
           <rect x="560" y="120" width="480" height="92" rx="20" fill="#e2503c" />
-          <text x="800" y="180" textAnchor="middle" fill="#fff" fontSize="42" fontWeight="900">역할 전환자는 나만 알아요</text>
+          <text x="800" y="180" textAnchor="middle" fill="#fff" fontSize="42" fontWeight="900">전환자는 나만 알아요</text>
         </g>
       )}
 

@@ -47,7 +47,7 @@ export default function VotePanel({
             {saved && <Check size={18} aria-label="반영됨" className="vote-saved" data-testid="vote-done" />}
           </>
         ) : (
-          "역할 전환자는 누구일까요?"
+          "전환자는 누구일까요?"
         )}
       </p>
       {!atTable && (

@@ -7,6 +7,7 @@ import { formatSeconds, KIND_LABEL, micKinds, openFloor } from "../game/phases";
 import type { RoomApi } from "../room/useRoom";
 import { useFloor } from "./floor";
 import { LineInput } from "./TranscriptFeed";
+import { NoticeList, noticeAlreadyRead, noticeKey as noticeKeyOf, rememberNotice } from "./MicPrep";
 import { useSpeechCapture, type SpeechEngine } from "./useSpeechCapture";
 
 const KEYS = ["KeyZ", "KeyX"];
@@ -16,30 +17,8 @@ const HOLD_MS = 1500;
 // The room's listener normally reports the microphone is ours well before this.
 const CONFIRM_MS = 3000;
 
-const NOTICE: Record<SpeechEngine, string[]> = {
-  server: [
-    "버튼이나 키를 누르면 내 기기의 마이크가 켜지고, 말이 끝나거나 시간이 다 되면 꺼져요. 켜져 있을 때만 들어요.",
-    "음성은 글로 바꾸는 데만 쓰고 저장하지 않아요. 글로 바꾸기 위해 Google Gemini로 전송돼요.",
-    "받아쓴 글은 표현 점검을 거쳐 이 게임의 발언 기록으로 남아요. 틀린 부분은 선생님이 고치거나 지울 수 있어요.",
-  ],
-  browser: ["이 브라우저의 음성 인식 기능을 써요. 브라우저에 따라 음성이 제조사 서버로 전송될 수 있어요.", "마이크가 켜져 있을 때만 들어요. 받아쓴 글은 이 브라우저에만 저장돼요."],
-};
-
-function noticeAlreadyRead(key: string) {
-  try {
-    return localStorage.getItem(key) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function rememberNotice(key: string) {
-  try {
-    localStorage.setItem(key, "1");
-  } catch {
-    /* It just asks again next time. */
-  }
-}
+// After the floor moves on, what was said can still be written down for that turn (the server allows 90 s).
+const WRITE_AFTER_MS = 80_000;
 
 /** Typing in the memo must not grab the microphone. */
 function typing(target: EventTarget | null) {
@@ -56,7 +35,10 @@ export default function MicControls({ room, me, api, engine, allowTyping }: { ro
   const kinds = micKinds(room);
   const open = openFloor(room);
   const mine = floor?.uid === me.uid;
-  const listening = mine && !room.paused;
+  // "typed": this game writes instead of recording (several groups too loud in one room). The button
+  // still takes the floor, one person at a time; the microphone itself never opens.
+  const typedOnly = engine === "server" && room.settings.capture === "typed";
+  const listening = mine && !room.paused && !typedOnly;
   const myTurn = room.turn?.uid === me.uid;
   const capture = useSpeechCapture({
     engine,
@@ -65,11 +47,37 @@ export default function MicControls({ room, me, api, engine, allowTyping }: { ro
     upload: (audio, version, clip) => quiet("speech", { audio, mimeType: "audio/wav", phaseVersion: version, clip }),
     onText: (text, version) => quiet("line-add", { text, phaseVersion: version }),
   });
-  const { status, start, stop } = capture;
+  const { status, start: startCapture, stop } = capture;
+  const start = useCallback(async () => {
+    if (!typedOnly) await startCapture();
+  }, [startCapture, typedOnly]);
+  // My last turn: while I hold the floor and for a little while after, I can write down what I said.
+  const [lastTurn, setLastTurn] = useState<{ version: number; until: number } | null>(null);
+  const [writing, setWriting] = useState(false);
+  const heldVersion = mine ? floor?.version : undefined;
+  useEffect(() => {
+    if (heldVersion !== undefined) setLastTurn({ version: heldVersion, until: Date.now() + WRITE_AFTER_MS });
+  }, [heldVersion]);
+  // Letting go starts the time left to write it down.
+  useEffect(() => {
+    if (!mine) setLastTurn((cur) => (cur ? { ...cur, until: Date.now() + WRITE_AFTER_MS } : cur));
+  }, [mine]);
+  useEffect(() => {
+    if (!lastTurn || mine) return;
+    const t = setTimeout(() => {
+      setLastTurn(null);
+      setWriting(false);
+    }, Math.max(0, lastTurn.until - Date.now()));
+    return () => clearTimeout(t);
+  }, [lastTurn, mine]);
+  const canWrite = Boolean(lastTurn) && (mine || (lastTurn?.until ?? 0) > Date.now());
+  // What was written down under my name in that turn, so I can take back what I did not say.
+  const myLines = (api.state?.rounds.transcript ?? []).filter((line) => line.uid === me.uid && line.turn === lastTurn?.version);
   const [claiming, setClaiming] = useState(false);
   const [asking, setAsking] = useState<SpeechKind | null>(null);
   const confirm = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const noticeKey = `bridge.micNotice.${room.roomId}.${room.createdAt}`;
+  // Read in the lobby already (MicPrep), the microphone comes on with the first press.
+  const noticeKey = noticeKeyOf(room);
   // The section's title is still up, or the event card is still being read: nobody talks yet.
   const notYet = useHoldLeft(room, offset) > 0 || Boolean(room.reading);
   const free = !room.paused && !notYet && !floor && (open || myTurn);
@@ -211,6 +219,11 @@ export default function MicControls({ room, me, api, engine, allowTyping }: { ro
         )}
       </p>
       {capture.interim && <p className="mic-interim">{capture.interim}</p>}
+      {listening && capture.dropped > 0 && (
+        <p className="mic-problem" data-testid="mic-quiet" role="status">
+          내 목소리가 작게 들려서 {capture.dropped}구간을 보내지 않았어요. 기기를 입 가까이 대고 말해 주세요.
+        </p>
+      )}
       {capture.pending > 0 && <p className="muted small">글로 바꾸는 중 {capture.pending}건</p>}
       {capture.failed > 0 && (
         <p className="mic-problem" data-testid="mic-failed" role="alert">
@@ -220,17 +233,42 @@ export default function MicControls({ room, me, api, engine, allowTyping }: { ro
       {problem && (
         <p className="mic-problem" role="alert">
           {problem}
-          {!allowTyping && " 그대로 말하면 선생님이 대신 적어 줄 수 있어요."}
+          {!allowTyping && engine !== "server" && " 그대로 말하면 선생님이 대신 적어 줄 수 있어요."}
+          {engine === "server" && " 버튼을 눌러 차례를 받은 뒤 말한 내용을 글로 적을 수 있어요."}
         </p>
       )}
-      {allowTyping && problem && mine && floor && <LineInput speaker="나" onAdd={(text) => void action("line-add", { text, phaseVersion: floor.version })} />}
-      {asking && (
-        <Sheet title="마이크를 켤까요?" onClose={() => setAsking(null)}>
-          <ul className="mic-notice">
-            {NOTICE[engine].map((line) => (
-              <li key={line}>{line}</li>
+      {typedOnly && mine && <p className="muted small mic-typed-note">이 게임은 녹음하지 않아요. 말한 뒤 핵심을 아래에 적어 주세요.</p>}
+      {canWrite && engine === "server" && myLines.length > 0 && (
+        <div className="mic-recent" data-testid="mic-recent">
+          <p className="muted small">방금 내 이름으로 기록된 말이에요. 다른 모둠의 말이 섞였으면 지우고 다시 적어 주세요.</p>
+          <ul>
+            {myLines.map((line) => (
+              <li key={line.id}>
+                <span>{line.text}</span>
+                <button className="text-button" data-testid="line-withdraw" disabled={busy} onClick={() => void action("withdraw-line", { lineId: line.id })}>
+                  내 말이 아니에요
+                </button>
+              </li>
             ))}
           </ul>
+        </div>
+      )}
+      {lastTurn && canWrite && (typedOnly || writing || (problem && (allowTyping || engine === "server"))) ? (
+        <LineInput
+          key={lastTurn.version}
+          speaker={mine ? "지금 내" : "방금 내"}
+          onAdd={(text) => void action("line-add", { text, phaseVersion: lastTurn.version })}
+        />
+      ) : (
+        lastTurn && canWrite && engine === "server" && (
+          <button className="button ghost small mic-write" data-testid="mic-write" onClick={() => setWriting(true)}>
+            말한 내용 글로 적기
+          </button>
+        )
+      )}
+      {asking && (
+        <Sheet title="마이크를 켤까요?" onClose={() => setAsking(null)}>
+          <NoticeList engine={engine} />
           <button
             className="button primary full large"
             data-testid="mic-confirm"

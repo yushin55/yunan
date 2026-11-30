@@ -42,7 +42,7 @@ function status(room: Room, p: Participant, rounds: Rounds, floor: Floor | null)
       if (!reveal) return undefined;
       const votes = reveal.tally.find((t) => t.uid === p.uid)?.votes ?? 0;
       return reveal.switchers.some((s) => s.uid === p.uid)
-        ? { label: `역할 전환자 · ${votes}표`, tone: "alert" }
+        ? { label: `전환자 · ${votes}표`, tone: "alert" }
         : { label: `${votes}표`, tone: "waiting" };
     }
     default:

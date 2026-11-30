@@ -76,6 +76,11 @@ try {
   await page.getByLabel('이름').fill('음성학생');
   await page.getByRole('button', { name: '입장하기' }).click();
   await page.waitForURL(/\/room\//);
+  // Entering the room: the notice and the browser's permission come now, not in the middle of the game.
+  await expect(page.getByTestId('mic-prep')).toBeVisible();
+  await page.screenshot({ path: 'artifacts/voice-prep.png' });
+  await page.getByTestId('mic-prep-allow').click();
+  await expect(page.getByTestId('mic-prep')).toHaveCount(0);
   // The teacher skips straight to role picking; seat one, so this student speaks first.
   await post(teacher, `/api/rooms/${roomId}/intro`, { step: 'roles' });
   // The first card tapped is 1순위, the next 2순위.
@@ -94,13 +99,12 @@ try {
   await expect(page.getByTestId('mic-statement')).toBeEnabled({ timeout: 15000 });
   await post(teacher, `/api/rooms/${roomId}/extend`, { seconds: 120 }); // Room for several clips.
 
-  // Nothing is heard before pressing; pressing asks once, then listens.
+  // Nothing is heard before pressing; ready in the lobby, one press listens with nothing more to confirm.
   const mic = page.getByTestId('mic-controls');
   await expect(mic).toHaveAttribute('data-live', 'false');
   await page.keyboard.press('z');
-  await expect(page.getByTestId('mic-confirm')).toContainText('마이크 켜기');
-  await page.screenshot({ path: 'artifacts/voice-notice.png' });
-  await page.getByTestId('mic-confirm').click();
+  await expect(mic).toHaveAttribute('data-status', 'on');
+  await expect(page.getByTestId('mic-confirm')).toHaveCount(0);
   await expect(mic).toHaveAttribute('data-status', 'on');
   await expect(mic).toHaveAttribute('data-live', 'true');
   await page.screenshot({ path: 'artifacts/voice-listening.png' });
