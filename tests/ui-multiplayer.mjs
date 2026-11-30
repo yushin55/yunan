@@ -118,7 +118,7 @@ try {
   const board = teacher.page.locator('.participation');
   await expect(board.getByText('역할 고름', { exact: true })).toHaveCount(5);
   await expect(board.getByText('고르는 중', { exact: true })).toHaveCount(1);
-  await expect(board).not.toContainText(/순위|교육 앱 개발자|학부모/);
+  await expect(board).not.toContainText(/순위|교육청|학부모/);
   await shot(teacher, 'teacher-lobby');
 
   step('the last student picks; the game starts by itself; each student sees only their own secret role');
@@ -134,7 +134,7 @@ try {
   expect(switchers).toHaveLength(1);
   const switcher = switchers[0];
   expect(students.indexOf(switcher)).toBeLessThan(3); // Drawn from the most chosen first preference.
-  const roleNames = ['학생', '교사', '학부모', '교육 앱 개발자'];
+  const roleNames = ['학생', '교사', '학부모', '교육청'];
   const prefNames = picks[students.indexOf(switcher)].map((i) => roleNames[i]);
   expect(prefNames).not.toContain(switcher.roleName); // Switcher got a role outside both preferences.
   for (const [i, student] of students.entries()) {

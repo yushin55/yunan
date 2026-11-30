@@ -19,7 +19,8 @@ export interface Assigned {
   preferenceRank: 1 | 2 | null;
 }
 
-/** Same rules as the server: switchers come from the most chosen first preference. */
+/** Same rules as the server: switchers come from the most chosen first preference, and no role gets more than two students. */
+export const MAX_PER_ROLE = 2;
 export function assignRoles(roleIds: string[], prefs: Record<string, [string, string]>, switcherCount: number, rng: Rng) {
   const counts = new Map<string, number>();
   for (const [first] of Object.values(prefs)) counts.set(first, (counts.get(first) ?? 0) + 1);
@@ -30,18 +31,48 @@ export function assignRoles(roleIds: string[], prefs: Record<string, [string, st
   if (candidates.length < switcherCount) throw new Error("not_enough_candidates");
   const switchers = shuffle(candidates, rng).slice(0, switcherCount);
   const result: Record<string, Assigned> = {};
+  const load = new Map<string, number>(roleIds.map((role) => [role, 0]));
+  const has = (role: string) => load.get(role) ?? 0;
   for (const uid of switchers) {
-    const options = roleIds.filter((role) => !prefs[uid].includes(role));
-    result[uid] = { roleId: pick(options, rng), isSwitcher: true, preferenceRank: null };
+    const options = roleIds.filter((role) => !prefs[uid].includes(role) && has(role) < MAX_PER_ROLE);
+    const roleId = pick(options, rng);
+    load.set(roleId, has(roleId) + 1);
+    result[uid] = { roleId, isSwitcher: true, preferenceRank: null };
   }
-  const load = new Map<string, number>();
-  for (const a of Object.values(result)) load.set(a.roleId, (load.get(a.roleId) ?? 0) + 1);
+  const holders = new Map<string, string[]>(roleIds.map((role) => [role, []]));
+  const seat = (uid: string, roleId: string) => {
+    load.set(roleId, has(roleId) + 1);
+    holders.get(roleId)!.push(uid);
+    result[uid] = { roleId, isSwitcher: false, preferenceRank: prefs[uid][0] === roleId ? 1 : 2 };
+  };
+  // Free a seat in a full role by moving a holder to their other preference (recursively).
+  const makeRoom = (role: string, visited: Set<string>): boolean => {
+    for (const uid of [...holders.get(role)!]) {
+      const other = prefs[uid].find((r) => r !== role)!;
+      if (visited.has(other)) continue;
+      visited.add(other);
+      if (has(other) < MAX_PER_ROLE || makeRoom(other, visited)) {
+        holders.set(role, holders.get(role)!.filter((u) => u !== uid));
+        load.set(role, has(role) - 1);
+        seat(uid, other);
+        return true;
+      }
+    }
+    return false;
+  };
+  const unseated: string[] = [];
   for (const uid of shuffle(Object.keys(prefs).filter((u) => !(u in result)), rng)) {
     const [first, second] = prefs[uid];
-    const useFirst = (load.get(first) ?? 0) <= (load.get(second) ?? 0);
-    const roleId = useFirst ? first : second;
-    load.set(roleId, (load.get(roleId) ?? 0) + 1);
-    result[uid] = { roleId, isSwitcher: false, preferenceRank: useFirst ? 1 : 2 };
+    const open = [first, second].filter((role) => has(role) < MAX_PER_ROLE);
+    if (open.length) seat(uid, open.length === 2 && has(second) < has(first) ? second : open[0]);
+    else if (makeRoom(first, new Set([first]))) seat(uid, first);
+    else if (makeRoom(second, new Set([second]))) seat(uid, second);
+    else unseated.push(uid);
+  }
+  for (const uid of unseated) {
+    const roleId = pick(roleIds.filter((role) => has(role) < MAX_PER_ROLE), rng);
+    load.set(roleId, has(roleId) + 1);
+    result[uid] = { roleId, isSwitcher: false, preferenceRank: null };
   }
   return result;
 }
