@@ -2,6 +2,7 @@
 // Mirrors the server's phases, turns and rules; the real game never uses this code.
 import topicData from "../../data/practiceTopics.json";
 import type { DiscussionSummary, EventCard, GroupInfo, HostState, ModerationEntry, Participant, Phase, Room, Snapshot, SpeakingPhase, SpeechKind, Topic, TranscriptLine } from "../../types/game";
+import { inQuestionTime } from "../game/phases";
 import { answerLine, defenseLine, opinionLine, responseLine, statementGist, statementLine } from "./lines";
 import { assignRoles, buildReveal, pick, practiceCheck, shuffle, votePoints, type Assigned } from "./rules";
 
@@ -35,6 +36,8 @@ const BOTS = ["하늘", "도윤", "서연", "지우", "민준"];
 export const MORE_NAMES = ["예준", "하윤", "시우", "수아", "주원", "지아", "은우", "서윤", "건우", "하린", "선우", "채원", "유준", "지민", "현우", "다은", "승민", "소율"];
 /** As in game_config.json: one point for each question and each answer that reaches the shared record. */
 const SPEECH_POINTS: Partial<Record<SpeechKind, number>> = { question: 1, answer: 1 };
+/** As in game_config.json: what one tap on the AI moderator adds in question time. */
+const BONUS_SECONDS = 10;
 // No rebuttal phase: the question-and-answer time is longer instead. Before the vote, the last reasoning.
 const ORDER: Phase[] = ["lobby", "role", "statement", "event", "deduce", "vote", "reveal", "ended"];
 const TIMED = ["role", "statement", "event", "deduce", "vote"];
@@ -228,8 +231,11 @@ function nextTurn(s: PracticeState, now: number) {
 function finishPhase(s: PracticeState, now: number) {
   const room = s.snapshot.room;
   if (room.phase === "role") for (const p of s.snapshot.participants) p.roleId = s.assigned[p.uid].roleId;
-  // As on the server: the card goes only to students who are not role switchers, and to everyone at the reveal.
-  if (room.phase === "statement") s.snapshot.me!.event = s.assigned[ME]?.isSwitcher ? null : s.eventCard;
+  // As on the server: the card goes to everyone, switchers too, when the statements end.
+  if (room.phase === "statement") {
+    s.snapshot.me!.event = s.eventCard;
+    room.event = s.eventCard;
+  }
   if (room.phase === "vote") {
     const reveal = buildReveal(s.snapshot.participants.map((p) => p.uid), s.assigned, s.votes, room.settings.switcherCount);
     s.snapshot.rounds.reveal = { ...reveal, points: votePoints(reveal) };
@@ -539,6 +545,19 @@ export function act(state: PracticeState, name: string, body: Record<string, unk
   }
   if (name === "end-turn") {
     if (room.turn?.uid === ME && room.turn.stage !== "qa" && !stale) transition(s, now);
+    return { state: s };
+  }
+  if (name === "add-time") {
+    // As on the server: tapping the AI moderator in question time, once per person, 10 more seconds.
+    if (room.paused) fail("선생님이 진행을 잠시 멈췄어요. 다시 시작하면 이어서 할 수 있어요.");
+    if (!inQuestionTime(room)) fail("질의응답 시간에만 시간을 늘릴 수 있어요.");
+    const mine = person(s, ME);
+    if (mine.timeAdded) fail("10초 추가는 한 사람당 한 번만 쓸 수 있어요.");
+    const end = room.phaseEndsAt ?? now;
+    room.phaseEndsAt = end + BONUS_SECONDS * 1000;
+    if (room.floor && room.floor.endsAt >= end) room.floor.endsAt = room.phaseEndsAt;
+    mine.timeAdded = true;
+    room.bonus = { uid: ME, seconds: BONUS_SECONDS, at: now };
     return { state: s };
   }
   if (name === "vote") {

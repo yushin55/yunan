@@ -11,14 +11,14 @@ from app.services.ai import AIUnavailable
 from app.services.discussion import build_summary, transcribe
 from app.services.student_report import build_student_reports
 from app.services.moderation import Moderator, Verdict, check_rate, rule_check, validate_text_fields
-from app.services.phase_engine import SPEAKING_PHASES, TIMED_PHASES, advance_if_needed, default_phase_seconds, everyone_read, open_questions, finish_phase, in_qa, mic_kinds, next_turn, now_ms, seated, snapshot, start_phase, transition, viewer
+from app.services.phase_engine import SPEAKING_PHASES, TIMED_PHASES, advance_if_needed, default_phase_seconds, everyone_read, open_questions, finish_phase, in_qa, in_question_time, mic_kinds, next_turn, now_ms, seated, snapshot, start_phase, transition, viewer
 from app.services.role_assignment import AssignmentError, assign_roles
 from app.services.scoring import recount_points
 
 logger = logging.getLogger(__name__)
 
 HOST_ACTIONS = {"settings", "intro", "kick", "start", "pause", "resume", "next", "skip-phase", "speaker", "extend", "end", "review", "line-edit", "line-delete", "open-questions"}
-STUDENT_ACTIONS = {"ready", "preferences", "confirm-role", "read-event", "end-turn", "mic-on", "mic-off", "vote", "withdraw-line"}
+STUDENT_ACTIONS = {"ready", "preferences", "confirm-role", "read-event", "end-turn", "mic-on", "mic-off", "vote", "withdraw-line", "add-time"}
 MAX_LINES = 300
 MAX_LOG = 100
 MAX_FLOORS = 300  # The log of who spoke lives in the room document, which has a size limit.
@@ -29,7 +29,7 @@ AUTO_START_MS = 3000  # Same 3, 2, 1 the screens show once everyone has picked t
 
 
 def _student(uid, nickname, seat, now):
-    return {"uid": uid, "nickname": nickname, "seat": seat, "joinedAt": now, "connectedAt": now, "ready": False, "prefsDone": False, "submitted": [], "points": 0, "spoke": 0, "score": {"question": 0, "answer": 0, "guess": 0, "hide": 0}}
+    return {"uid": uid, "nickname": nickname, "seat": seat, "joinedAt": now, "connectedAt": now, "ready": False, "prefsDone": False, "submitted": [], "points": 0, "spoke": 0, "timeAdded": False, "score": {"question": 0, "answer": 0, "guess": 0, "hide": 0}}
 
 
 def _private():
@@ -640,6 +640,8 @@ class GameService:
             return None  # A late tap after the floor moved on is harmless.
         if action == "mic-on":
             return self._mic_on(state, uid, data["kind"], now)
+        if action == "add-time":
+            return self._add_time(state, uid, now)
         if action == "vote":
             targets = data["targets"]
             if room["phase"] != "vote":
@@ -688,6 +690,28 @@ class GameService:
             state["turnLog"][str(room["phaseVersion"])] = {"uid": uid, "phase": room["phase"], "kind": kind}
         state["turnLog"][str(room["phaseVersion"])]["until"] = ends
         room.update(floor={"uid": uid, "kind": kind, "version": room["phaseVersion"], "endsAt": ends}, updatedAt=now)
+        return None
+
+    @staticmethod
+    def _add_time(state, uid, now):
+        """The AI moderator (the clock at the table): during questions and answers anyone can tap it once
+        in the game for a few more seconds for everyone."""
+        room = state["room"]
+        participant = state["participants"][uid]
+        if not in_question_time(room):
+            return "질의응답 시간에만 시간을 늘릴 수 있어요."
+        if participant.get("timeAdded"):
+            return "10초 추가는 한 사람당 한 번만 쓸 수 있어요."
+        seconds = load_game_config()["bonusSeconds"]
+        old_end = room["phaseEndsAt"]
+        room["phaseEndsAt"] = old_end + seconds * 1000
+        floor = room.get("floor")
+        if floor and floor["endsAt"] >= old_end:
+            # Whoever is talking was cut off by the end of the time; they get the extra seconds too.
+            floor["endsAt"] = room["phaseEndsAt"]
+            state["turnLog"][str(floor["version"])]["until"] = room["phaseEndsAt"]
+        participant["timeAdded"] = True
+        room.update(bonus={"uid": uid, "seconds": seconds, "at": now}, updatedAt=now)
         return None
 
     # ── Helpers ──────────────────────────────────────────────────────────────

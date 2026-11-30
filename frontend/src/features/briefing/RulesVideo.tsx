@@ -44,9 +44,7 @@ const Diagram = memo(function Diagram({ id }: { id: string }) {
       </defs>
       <rect width="1600" height="900" fill="url(#rv-room)" />
       <ellipse cx="800" cy="200" rx="260" ry="60" fill="#f6e3a6" opacity="0.06" />
-      {SEATS.map((s, i) => (
-        <Seat key={i} x={s.x} y={s.y} look={i} />
-      ))}
+      {SEATS.map((s, i) => (id === "host" && i === 2 ? null : <Seat key={i} x={s.x} y={s.y} look={i} />))}
       <ellipse cx="800" cy="700" rx="700" ry="200" fill="#6b4a32" />
       <ellipse cx="800" cy="690" rx="660" ry="178" fill="#2f6b52" />
       <ellipse cx="800" cy="690" rx="620" ry="160" fill="none" stroke="#e6b85c" strokeOpacity="0.35" strokeWidth="3" />
@@ -108,6 +106,40 @@ const Diagram = memo(function Diagram({ id }: { id: string }) {
               <text x="0" y="6" textAnchor="middle" fontSize="30" fontWeight="800" fill="#1b2230">{["저는…", "왜죠?", "반론!", "그건…", "질문!"][i]}</text>
             </g>
           ))}
+        </g>
+      )}
+
+      {id === "host" && (
+        <g>
+          {/* The AI moderator: a clock robot in the middle of the far side, talking. */}
+          <g className="rv-pop" transform="translate(800 330)">
+            <rect x="-70" y="40" width="140" height="120" rx="26" fill="#3f6f8a" />
+            <circle cx="-46" cy="-112" r="30" fill="#c69b5e" />
+            <circle cx="46" cy="-112" r="30" fill="#c69b5e" />
+            <circle r="104" fill="#3f6f8a" />
+            <circle r="96" fill="#c69b5e" />
+            <circle r="86" fill="#f6ecd6" />
+            <ellipse cx="-30" cy="-22" rx="8" ry="11" fill="#2b2a28" />
+            <ellipse cx="30" cy="-22" rx="8" ry="11" fill="#2b2a28" />
+            <path d="M-22 18 Q0 38 22 18" stroke="#2b2a28" strokeWidth="6" fill="none" strokeLinecap="round" />
+            <line x1="0" y1="0" x2="0" y2="-60" stroke="#2b2a28" strokeWidth="7" strokeLinecap="round" />
+            <line x1="0" y1="0" x2="44" y2="10" stroke="#984e46" strokeWidth="4" strokeLinecap="round" />
+            <text y="64" textAnchor="middle" fontSize="20" fontWeight="800" fill="#3f6f8a">AI 사회자</text>
+          </g>
+          <g className="rv-pop" style={{ animationDelay: "0.9s" }} transform="translate(760 120)">
+            <rect x="-300" y="-56" width="600" height="96" rx="24" fill="#f6ecd6" />
+            <path d="M26 40 L40 66 L54 40 Z" fill="#f6ecd6" />
+            <text y="4" textAnchor="middle" fontSize="36" fontWeight="800" fill="#2b2a28">다음은 하늘님 차례예요</text>
+          </g>
+          <g className="rv-pop" style={{ animationDelay: "3.2s" }} transform="translate(1280 140)">
+            <rect x="-190" y="-60" width="380" height="120" rx="24" fill="#fbe3a6" />
+            <text y="-8" textAnchor="middle" fontSize="30" fontWeight="800" fill="#5a3d0c">저를 클릭하면</text>
+            <text y="34" textAnchor="middle" fontSize="30" fontWeight="800" fill="#5a3d0c">10초가 추가됩니다</text>
+          </g>
+          <g className="rv-pop" style={{ animationDelay: "4.4s" }} transform="translate(800 640)">
+            <circle r="78" fill="#e6b85c" />
+            <text y="16" textAnchor="middle" fontSize="48" fontWeight="900" fill="#1b1408">+10초</text>
+          </g>
         </g>
       )}
 

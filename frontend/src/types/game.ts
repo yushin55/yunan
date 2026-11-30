@@ -98,7 +98,7 @@ export interface Room {
   maxStudents: number;
   topicId: string;
   topic: Topic;
-  /** Shared with everyone only from the reveal on. Before that the card is in `me.event` / `host.event`. */
+  /** The event card, shared with everyone (switchers too) from the event phase on. */
   event: EventCard | null;
   turn: Turn | null;
   floor: Floor | null;
@@ -109,6 +109,8 @@ export interface Room {
   intro?: Intro;
   /** Set when this room is one group of a class. */
   group?: GroupInfo;
+  /** The last tap on the AI moderator: who added how many seconds, when. */
+  bonus?: { uid: string; seconds: number; at: number } | null;
 }
 
 export type IntroStep = "waiting" | "briefing" | "rules" | "roles";
@@ -139,6 +141,8 @@ export interface Participant {
   score?: Score;
   /** How many times they have spoken so far. */
   spoke?: number;
+  /** Used their one tap on the AI moderator for 10 more seconds. */
+  timeAdded?: boolean;
 }
 
 export interface Score {
@@ -205,7 +209,7 @@ export interface Me {
   isSwitcher: boolean | null;
   preferenceRank: 1 | 2 | null;
   vote: string[] | null;
-  /** From the event phase: the card, or null for a role switcher, who plays without it. */
+  /** From the event phase: the card (everyone gets it, switchers too). */
   event?: EventCard | null;
 }
 
@@ -251,6 +255,7 @@ export interface TopicCatalog {
     groups?: { min: number; max: number };
     speechPoints?: Partial<Record<SpeechKind, number>>;
     votePoints?: { guess: number; hide: number };
+    bonusSeconds?: number;
   };
 }
 

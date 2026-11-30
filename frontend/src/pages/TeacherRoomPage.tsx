@@ -33,6 +33,7 @@ import TopicPicker from "../features/topics/TopicPicker";
 import PauseOverlay from "../components/PauseOverlay";
 import { useTopics } from "../features/topics/useTopics";
 import { EndedEarly, RevealSummary } from "../features/voting/RevealView";
+import { useAiHost } from "../features/host/useAiHost";
 
 function useServerNow(offset: number) {
   const [now, setNow] = useState(Date.now() + offset);
@@ -371,10 +372,7 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
                   </section>
                 )}
                 {event && (phase === "event" || phase === "deduce") && (
-                  <>
-                    <EventCard event={event} collapsible defaultOpen={false} />
-                    <p className="muted small event-secret-note">전환자에게는 사건 카드가 보이지 않아요. 소리 내어 읽거나 교실 화면에 띄우지 마세요.</p>
-                  </>
+                  <EventCard event={event} collapsible defaultOpen={false} />
                 )}
                 {roster}
               </div>
@@ -425,6 +423,8 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
  */
 function ClassScreen({ room, participants, rounds, offset, onClose, busy, onIntroStep }: { room: Room; participants: Participant[]; rounds: Rounds; offset: number; onClose: () => void; busy: boolean; onIntroStep: (step: IntroStep) => void }) {
   const timer = usePhaseTimer(room, offset);
+  // The classroom screen shows (and can say) what the AI moderator says; only students tap it for time.
+  const aiHost = useAiHost({ room, participants, offset });
   const reveal = (room.phase === "reveal" || room.phase === "ended") && rounds.reveal;
   const intro = room.phase === "lobby" ? room.intro : null;
   // As on the students' screens: when the rules end, picking roles opens.
@@ -467,12 +467,12 @@ function ClassScreen({ room, participants, rounds, offset, onClose, busy, onIntr
           {SPEAKING.includes(room.phase) && <SpeakerStage room={room} participants={participants} offset={offset} />}
           <div className="class-screen-body">
             <div className="class-screen-table">
-              <TableView room={room} participants={participants} rounds={rounds} offset={offset} overview />
+              <TableView room={room} participants={participants} rounds={rounds} offset={offset} overview host={{ ...aiHost, voice: true }} />
               {room.paused && <PauseOverlay />}
-              {/* The card itself is only on each student's own screen: a role switcher may be watching this one. */}
+              {/* Everyone has the card now, switchers too, so the classroom screen shows it while it is read. */}
               {room.reading && (
                 <section className="class-screen-event" data-testid="class-event">
-                  <p className="class-screen-reading">사건 카드는 각자 화면에서만 볼 수 있어요. 전환자에게는 보이지 않아요.</p>
+                  {room.event && <EventCard event={room.event} />}
                   <p className="class-screen-reading">
                     사건 카드를 읽는 중이에요 · {participants.filter((p) => p.submitted.includes("event")).length}/{participants.length}명
                   </p>

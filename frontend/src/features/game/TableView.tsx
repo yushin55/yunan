@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import type { TablePlayer } from "../../components/scene/TableScene";
+import type { TableHost, TablePlayer } from "../../components/scene/TableScene";
 import { SEAT_COLORS } from "../../components/scene/palette";
 import type { EventCard, Floor, Participant, Room, Rounds } from "../../types/game";
 import { activeFloor, statementCards } from "../discussion/floor";
@@ -63,6 +63,7 @@ export default function TableView({
   overview = false,
   voteCardsOpen = false,
   event = null,
+  host,
 }: {
   room: Room;
   participants: Participant[];
@@ -78,8 +79,10 @@ export default function TableView({
   overview?: boolean;
   /** During voting the cards stay folded until the vote panel's "발언 카드 보기" opens them. */
   voteCardsOpen?: boolean;
-  /** The event card this viewer may see, or the hidden one for a role switcher (see `eventFor`). */
+  /** The event card (see `eventFor`). */
   event?: EventCard | null;
+  /** The AI moderator in the seat across the table. */
+  host?: TableHost;
 }) {
   const now = useNow(1000) + offset;
   const floor = activeFloor(room, now);
@@ -132,7 +135,7 @@ export default function TableView({
           </div>
         }
       >
-        <TableScene players={players} selfUid={selfUid} focusPlayerUid={focusUid} onPlayerSelect={onSelect} pointAt={pointAt} overview={overview} phase={room.phase} quality={narrow ? "low" : "high"} />
+        <TableScene players={players} selfUid={selfUid} focusPlayerUid={focusUid} onPlayerSelect={onSelect} pointAt={pointAt} overview={overview} phase={room.phase} quality={narrow ? "low" : "high"} host={host} />
       </Suspense>
       </div>
       {showCards && cards ? <CardStrip key={room.phase} cards={cards} /> : null}

@@ -32,9 +32,26 @@ interface TableSceneProps {
   pointAt?: string;
   /** The classroom screen: the whole table from above, nobody's seat. */
   overview?: boolean;
+  /** The AI moderator takes the seat across the table (in overview, the far side); everyone else sits around it. */
+  host?: TableHost;
+}
+
+/** The AI moderator in the middle seat across the table: a clock with a speech bubble. */
+export interface TableHost {
+  bubble: string;
+  /** The bubble is question time's standing offer (tap me for more time), not an announcement. */
+  hint: boolean;
+  /** Tapping the clock adds time now (a student, in question time). */
+  clickable: boolean;
+  speaking: boolean;
+  voice: boolean;
+  voiceOn: boolean;
+  onClick: () => void;
+  toggleVoice: () => void;
 }
 
 type LoungePlayer = TablePlayer;
+const HOST_ID = "__ai_host__";
 
 const LEVEL_PITCH = -0.1;
 
@@ -63,7 +80,17 @@ const COATS = ["#a56b53", "#7e987c", "#b88f6e", "#667f9c", "#a78297"];
  * Everyone sits the same distance apart around the round table. In first person the viewer's own
  * chair is one of the places (at the near edge, angle π); left to right from the viewer's left.
  */
-function seatAngles(count: number, viewerSeat: boolean) {
+function seatAngles(count: number, viewerSeat: boolean, hostSeat = false) {
+  const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
+  if (hostSeat && !viewerSeat) return Array.from({ length: count }, (_, index) => wrap(((index + 1) * Math.PI * 2) / (count + 1)));
+  if (hostSeat) {
+    // The moderator straight across (angle 0): half the table on my left, half on my right.
+    const left = Math.ceil(count / 2);
+    const right = count - left;
+    return Array.from({ length: count }, (_, index) =>
+      wrap(index < left ? Math.PI + ((index + 1) * Math.PI) / (left + 1) : ((index - left + 1) * Math.PI) / (right + 1)),
+    );
+  }
   const total = count + (viewerSeat ? 1 : 0);
   return Array.from({ length: count }, (_, index) => {
     const angle = (viewerSeat ? Math.PI : -Math.PI / 2) + ((index + 1) * Math.PI * 2) / total;
@@ -85,7 +112,12 @@ export default function TableScene({
   attract = false,
   pointAt,
   overview = false,
+  host,
 }: TableSceneProps) {
+  const withHost = Boolean(host) && !attract;
+  const hostPropsRef = useRef(host);
+  hostPropsRef.current = host;
+  const bubbleRef = useRef<HTMLDivElement>(null);
   // No own seat or arms: the title screen and the classroom overview.
   const noSeat = attract || overview;
   const pointRef = useRef(pointAt);
@@ -106,7 +138,8 @@ export default function TableScene({
     .filter((person) => person.uid !== selfUid)
     .slice(0, 8);
   // Larger tables seat everyone a little smaller and farther out so chairs do not overlap.
-  const seatScale = people.length >= 7 ? 0.8 : people.length === 6 ? 0.88 : 1;
+  const seated = people.length + (withHost ? 1 : 0);
+  const seatScale = seated >= 7 ? 0.8 : seated === 6 ? 0.88 : 1;
   const seatRadius = 2.3;
   // My eyes are as high as everyone else's (their eyes sit at 2.116 before the seat scale),
   // looking only slightly down so the table stays in view.
@@ -550,7 +583,7 @@ export default function TableScene({
       cylinder(world, 0.11, 0.11, 0.007, cream, 1.03 - i * 0.13, 1.39, -0.17 + i * 0.22, 16);
     }
 
-    const angles = seatAngles(people.length, !overview);
+    const angles = seatAngles(people.length, !overview, withHost);
     people.forEach((person, index) => {
       const angle = angles[index];
       const x = Math.sin(angle) * seatRadius;
@@ -670,6 +703,135 @@ export default function TableScene({
         index,
       });
     });
+
+    // The AI moderator: an alarm clock on the chair across the table, with a face, real hands and bells.
+    let clock: {
+      body: THREE.Group;
+      hour: THREE.Group;
+      minute: THREE.Group;
+      second: THREE.Group;
+      bells: { group: THREE.Group; side: number }[];
+      halo: THREE.Mesh;
+      anchor: THREE.Vector3;
+    } | null = null;
+    if (withHost) {
+      const z = -seatRadius;
+      const root = new THREE.Group();
+      root.position.set(0, 0, z);
+      root.scale.setScalar(seatScale);
+      world.add(root);
+      const upholstery = material("#735747");
+      box(root, 1.1, 1.13, 0.18, darkWood, 0, 1.0, -0.33, 0.055);
+      box(root, 0.94, 0.94, 0.06, upholstery, 0, 1.04, -0.214, 0.07);
+      box(root, 1.07, 0.12, 0.64, brightWood, 0, 0.66, 0.04, 0.05);
+      for (const side of [-1, 1]) box(root, 0.11, 0.65, 0.11, darkWood, side * 0.49, 0.56, 0.12);
+
+      const body = new THREE.Group();
+      root.add(body);
+      const casing = material("#3f6f8a", 0.5, 0.15);
+      // A robot sitting like everyone else: a body and arms, and an alarm clock for a head.
+      const R = 0.56;
+      const cy = 2.32;
+      const cz = 0.04;
+      box(body, 0.86, 0.78, 0.5, casing, 0, 1.39, -0.01, 0.12);
+      box(body, 0.46, 0.4, 0.03, material("#2f5568", 0.4, 0.2), 0, 1.42, 0.25, 0.04);
+      for (const [bx, color] of [[-0.12, "#e6b85c"], [0, "#984e46"], [0.12, "#7fc79c"]] as const)
+        sphere(body, 0.045, material(color, 0.35, 0.1, color, 0.35), bx, 1.48, 0.27, 10, 8);
+      cylinder(body, 0.1, 0.12, 0.22, brass, 0, 1.86, 0, 12);
+      for (const side of [-1, 1]) {
+        const arm = box(body, 0.24, 0.56, 0.28, casing, side * 0.55, 1.36, 0.15, 0.06);
+        arm.rotation.x = -0.37;
+        arm.rotation.z = side * 0.18;
+        sphere(body, 0.12, brass, side * 0.6, 1.1, 0.38, 10, 8);
+      }
+      const shell = cylinder(body, R, R, 0.28, casing, 0, cy, cz, 48);
+      shell.rotation.x = Math.PI / 2;
+      ring(body, R, 0.05, brass, 0, cy, cz + 0.14, false);
+      // The face: ticks, 12, two eyes and a smile, "AI 사회자".
+      const faceCanvas = document.createElement("canvas");
+      faceCanvas.width = faceCanvas.height = 512;
+      const paint = faceCanvas.getContext("2d");
+      if (paint) {
+        paint.fillStyle = "#f6ecd6";
+        paint.beginPath();
+        paint.arc(256, 256, 256, 0, Math.PI * 2);
+        paint.fill();
+        paint.strokeStyle = "#2b2a28";
+        for (let i = 0; i < 60; i += 1) {
+          const a = (i / 60) * Math.PI * 2;
+          const long = i % 5 === 0;
+          paint.lineWidth = long ? 9 : 4;
+          paint.beginPath();
+          paint.moveTo(256 + Math.sin(a) * 236, 256 - Math.cos(a) * 236);
+          paint.lineTo(256 + Math.sin(a) * (long ? 200 : 218), 256 - Math.cos(a) * (long ? 200 : 218));
+          paint.stroke();
+        }
+        paint.fillStyle = "#2b2a28";
+        paint.textAlign = "center";
+        paint.font = "bold 62px Georgia, serif";
+        paint.fillText("12", 256, 112);
+        for (const ex of [176, 336]) {
+          paint.beginPath();
+          paint.ellipse(ex, 200, 22, 30, 0, 0, Math.PI * 2);
+          paint.fill();
+        }
+        paint.fillStyle = "#e8a08a";
+        for (const ex of [140, 372]) {
+          paint.beginPath();
+          paint.ellipse(ex, 262, 26, 14, 0, 0, Math.PI * 2);
+          paint.fill();
+        }
+        paint.strokeStyle = "#2b2a28";
+        paint.lineWidth = 9;
+        paint.beginPath();
+        paint.arc(256, 300, 56, 0.15 * Math.PI, 0.85 * Math.PI);
+        paint.stroke();
+        paint.fillStyle = "#3f6f8a";
+        paint.font = "bold 44px sans-serif";
+        paint.fillText("AI 사회자", 256, 420);
+      }
+      const faceTexture = new THREE.CanvasTexture(faceCanvas);
+      faceTexture.colorSpace = THREE.SRGBColorSpace;
+      ownedTextures.add(faceTexture);
+      const faceMaterial = new THREE.MeshStandardMaterial({ map: faceTexture, roughness: 0.8 });
+      ownedMaterials.add(faceMaterial);
+      add(body, geometry("clock-face", () => new THREE.CircleGeometry(R - 0.05, 48)), faceMaterial, 0, cy, cz + 0.142);
+      const hand = (length: number, width: number, surface: THREE.Material, depth: number) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(0, cy, cz + depth);
+        body.add(pivot);
+        box(pivot, width, length, 0.018, surface, 0, length / 2 - 0.05, 0, 0.006);
+        return pivot;
+      };
+      const hour = hand(0.25, 0.055, ink, 0.16);
+      const minute = hand(0.37, 0.038, ink, 0.18);
+      const second = hand(0.42, 0.016, red, 0.2);
+      sphere(body, 0.04, brass, 0, cy, cz + 0.215, 10, 8);
+      // Alarm bells and a little knob on top.
+      const bells: { group: THREE.Group; side: number }[] = [];
+      for (const side of [-1, 1]) {
+        const group = new THREE.Group();
+        group.position.set(side * 0.33, cy + R - 0.02, cz);
+        group.rotation.z = -side * 0.45;
+        body.add(group);
+        const dome = sphere(group, 0.18, brass, 0, 0.04, 0, 16, 10);
+        dome.scale.set(1, 0.78, 1);
+        cylinder(group, 0.03, 0.03, 0.12, mutedBrass, 0, -0.1, 0, 8);
+        bells.push({ group, side });
+      }
+      cylinder(body, 0.025, 0.025, 0.16, brass, 0, cy + R + 0.06, cz, 8);
+      sphere(body, 0.05, red, 0, cy + R + 0.15, cz, 10, 8);
+      // Lit around the face while a tap adds time.
+      const halo = ring(root, R + 0.14, 0.03, material("#edc27f", 0.4, 0.2, "#eab773", 0.9), 0, cy, cz + 0.08, false);
+      halo.visible = false;
+      root.traverse((part) => {
+        if (part instanceof THREE.Mesh && part !== halo) {
+          part.userData.playerUid = HOST_ID;
+          selectable.push(part);
+        }
+      });
+      clock = { body, hour, minute, second, bells, halo, anchor: new THREE.Vector3(0, (cy + R + 0.32) * seatScale, z) };
+    }
 
     // The unseen local avatar's sleeves remain in the foreground.
     const ownCoat = material(
@@ -808,7 +970,7 @@ export default function TableScene({
         hoverUid = next;
         setHovered(next);
       }
-      renderer.domElement.style.cursor = next ? "pointer" : "grab";
+      renderer.domElement.style.cursor = next && (next !== HOST_ID || hostPropsRef.current?.clickable) ? "pointer" : "grab";
     };
     const onPointerDown = (event: PointerEvent) => {
       down = true;
@@ -821,12 +983,13 @@ export default function TableScene({
     const onPointerUp = (event: PointerEvent) => {
       if (!dragging) {
         const selected = pick(event);
-        if (selected) selectRef.current?.(selected);
+        if (selected === HOST_ID) hostPropsRef.current?.onClick();
+        else if (selected) selectRef.current?.(selected);
       }
       down = false;
       if (renderer.domElement.hasPointerCapture(event.pointerId))
         renderer.domElement.releasePointerCapture(event.pointerId);
-      renderer.domElement.style.cursor = hoverUid ? "pointer" : "grab";
+      renderer.domElement.style.cursor = hoverUid && (hoverUid !== HOST_ID || hostPropsRef.current?.clickable) ? "pointer" : "grab";
     };
     const onPointerLeave = () => {
       hoverUid = null;
@@ -965,6 +1128,32 @@ export default function TableScene({
           plates.push({ label, x: (screen.x * 0.5 + 0.5) * width, y: (-screen.y * 0.5 + 0.5) * height, ahead: screen.z < 1 });
         }
       }
+      if (clock) {
+        const hostNow = hostPropsRef.current;
+        const day = new Date();
+        const sec = day.getSeconds() + day.getMilliseconds() / 1000;
+        const min = day.getMinutes() + sec / 60;
+        clock.second.rotation.z = -(sec / 60) * Math.PI * 2;
+        clock.minute.rotation.z = -(min / 60) * Math.PI * 2;
+        clock.hour.rotation.z = -(((day.getHours() % 12) + min / 60) / 12) * Math.PI * 2;
+        const talking = Boolean(hostNow?.speaking) && !stopMotion;
+        for (const bell of clock.bells) bell.group.rotation.z = -bell.side * 0.45 + (talking ? Math.sin(t * 38 + bell.side) * 0.14 : 0);
+        clock.body.position.y = talking ? Math.abs(Math.sin(t * 9)) * 0.05 : stopMotion ? 0 : Math.sin(t * 1.4) * 0.012;
+        const offer = Boolean(hostNow?.clickable);
+        clock.halo.visible = offer || hoverUid === HOST_ID;
+        clock.halo.scale.setScalar(offer && !stopMotion ? 1 + Math.sin(t * 4) * 0.04 : 1);
+        if (talking || offer) needsRender = true;
+        const bubble = bubbleRef.current;
+        if (bubble) {
+          screen.copy(clock.anchor).project(camera);
+          const w = bubble.offsetWidth;
+          const h = bubble.offsetHeight;
+          const bx = THREE.MathUtils.clamp((screen.x * 0.5 + 0.5) * width, w / 2 + 8, width - w / 2 - 8);
+          const by = Math.max((-screen.y * 0.5 + 0.5) * height, h + 8);
+          bubble.style.transform = `translate(${Math.round(bx)}px, ${Math.round(by)}px) translate(-50%, -100%)`;
+          bubble.style.opacity = screen.z < 1 ? "1" : "0";
+        }
+      }
       // Name plates never cover each other: going left to right, a plate that would overlap one
       // already placed moves up above it.
       plates.sort((a, b) => a.x - b.x);
@@ -1023,7 +1212,7 @@ export default function TableScene({
       scene.clear();
       resetRef.current = () => {};
     };
-  }, [peopleKey, selfColor, quality, reducedMotion, overview]);
+  }, [peopleKey, selfColor, quality, reducedMotion, overview, withHost]);
 
   return (
     <div className={`immersive-scene${attract ? " attract" : ""}`} ref={hostRef}>
@@ -1066,6 +1255,27 @@ export default function TableScene({
               </div>
             );
           })}
+          {withHost && host && (
+            <div ref={bubbleRef} className={`host-bubble${host.hint ? " is-hint" : ""}${host.speaking ? " is-speaking" : ""}`} data-testid="ai-host">
+              <div className="host-bubble__head">
+                <span>AI 사회자</span>
+                {host.voice && (
+                  <button type="button" className="host-bubble__voice" data-testid="ai-host-voice" onClick={host.toggleVoice} aria-pressed={host.voiceOn}>
+                    {host.voiceOn ? "음성 끄기" : "음성 켜기"}
+                  </button>
+                )}
+              </div>
+              {host.clickable && host.hint ? (
+                <button type="button" className="host-bubble__text" data-testid="ai-host-add" onClick={host.onClick}>
+                  {host.bubble}
+                </button>
+              ) : (
+                <p className="host-bubble__text" data-testid="ai-host-text" aria-live="polite">
+                  {host.bubble}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
       {!attract && (
