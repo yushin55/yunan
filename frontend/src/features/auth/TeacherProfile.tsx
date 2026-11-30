@@ -61,9 +61,9 @@ export function TeacherProfileForm({ uid, initial, onDone }: { uid: string; init
         <h1>{initial ? "선생님 정보 고치기" : "수업 정보를 알려 주세요"}</h1>
         <p className="muted">처음 한 번만 적으면 돼요. 내 계정에만 저장하고, 화면 위쪽 내 이름 옆에 보여요.</p>
         <label className="field-label" htmlFor="profile-university">
-          대학명
+          학교명
         </label>
-        <input id="profile-university" data-testid="profile-university" value={university} onChange={(e) => setUniversity(e.target.value)} maxLength={PROFILE_LIMIT} required autoComplete="organization" placeholder="예: 가나다대학교" />
+        <input id="profile-university" data-testid="profile-university" value={university} onChange={(e) => setUniversity(e.target.value)} maxLength={PROFILE_LIMIT} required autoComplete="organization" placeholder="예: 가나다중학교" />
         <label className="field-label" htmlFor="profile-course">
           교과목명
         </label>

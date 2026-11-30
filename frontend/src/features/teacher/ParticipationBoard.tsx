@@ -8,6 +8,9 @@ const RECENT_MS = 20_000;
 /** Turns in which someone's words were recorded. Recognition cuts speech into lines, so lines mean little. */
 const turnsSpoken = (rounds: Rounds, phase: SpeakingPhase, uid?: string) => new Set(rounds.transcript.filter((l) => l.phase === phase && (!uid || l.uid === uid)).map((l) => l.turn)).size;
 
+/** How many times one student has spoken as each kind, counted per turn as the points are. */
+export const turnsOfKind = (rounds: Rounds, uid: string, kind: string) => new Set(rounds.transcript.filter((l) => l.uid === uid && l.kind === kind).map((l) => l.turn)).size;
+
 const COLUMNS: { phase: Phase; label: string }[] = [
   { phase: "role", label: "역할 확인" },
   { phase: "statement", label: "입장 발표" },
@@ -61,6 +64,7 @@ export default function ParticipationBoard({
       if (at === turn.index + 1) return { key: "next", label: "다음 차례" };
       return at < turn.index ? { key: "done", label: "발표 끝" } : { key: "waiting", label: `${at - turn.index}번째 뒤` };
     }
+    if (phase === "lobby" && room.intro?.step === "waiting") return p.ready ? { key: "ready", label: "준비 완료" } : { key: "idle", label: "준비 전" };
     if (phase === "lobby") return p.prefsDone ? { key: "ready", label: "역할 고름" } : { key: "idle", label: "고르는 중" };
     if (phase === "role" || phase === "vote") return p.submitted.includes(phase) ? { key: "ready", label: phase === "role" ? "확인함" : "투표함" } : { key: "idle", label: phase === "role" ? "확인 전" : "투표 전" };
     if (phase === "event" || phase === "rebuttal" || phase === "deduce" || (phase === "statement" && room.turn?.stage === "qa")) {
@@ -141,7 +145,10 @@ function ProgressStrip({ room, participants, rounds }: { room: Room; participant
   let text = "";
   let done = 0;
   let of = Math.max(1, total);
-  if (phase === "lobby") {
+  if (phase === "lobby" && room.intro?.step === "waiting") {
+    done = participants.filter((p) => p.ready).length;
+    text = `준비 ${done}/${total}명`;
+  } else if (phase === "lobby") {
     done = participants.filter((p) => p.prefsDone).length;
     text = `역할 선택 ${done}/${total}명`;
   } else if (phase === "role" || phase === "vote") {
@@ -212,7 +219,7 @@ export function GameSummary({ participants, rounds }: { participants: Participan
  * asked, answered, checked their role and voted — and who has not said anything yet.
  */
 export function ParticipationGrid({ room, participants, rounds, serverNow, speakingUid, floor, floorSeconds = 0, alwaysOnline = false }: { room: Room; participants: Participant[]; rounds: Rounds; serverNow: number; speakingUid?: string; floor?: Floor | null; floorSeconds?: number; alwaysOnline?: boolean }) {
-  const turns = (uid: string, kind: string) => new Set(rounds.transcript.filter((l) => l.uid === uid && l.kind === kind).map((l) => l.turn)).size;
+  const turns = (uid: string, kind: string) => turnsOfKind(rounds, uid, kind);
   const people = [...participants].sort((a, b) => a.seat - b.seat).map((p) => ({
     p,
     statement: turns(p.uid, "statement"),

@@ -18,7 +18,7 @@ from app.services.scoring import recount_points
 logger = logging.getLogger(__name__)
 
 HOST_ACTIONS = {"settings", "intro", "kick", "start", "pause", "resume", "next", "skip-phase", "speaker", "extend", "end", "review", "line-edit", "line-delete", "open-questions"}
-STUDENT_ACTIONS = {"preferences", "confirm-role", "read-event", "end-turn", "mic-on", "mic-off", "vote", "withdraw-line"}
+STUDENT_ACTIONS = {"ready", "preferences", "confirm-role", "read-event", "end-turn", "mic-on", "mic-off", "vote", "withdraw-line"}
 MAX_LINES = 300
 MAX_LOG = 100
 MAX_FLOORS = 300  # The log of who spoke lives in the room document, which has a size limit.
@@ -29,7 +29,7 @@ AUTO_START_MS = 3000  # Same 3, 2, 1 the screens show once everyone has picked t
 
 
 def _student(uid, nickname, seat, now):
-    return {"uid": uid, "nickname": nickname, "seat": seat, "joinedAt": now, "connectedAt": now, "prefsDone": False, "submitted": [], "points": 0, "spoke": 0, "score": {"question": 0, "answer": 0, "guess": 0, "hide": 0}}
+    return {"uid": uid, "nickname": nickname, "seat": seat, "joinedAt": now, "connectedAt": now, "ready": False, "prefsDone": False, "submitted": [], "points": 0, "spoke": 0, "score": {"question": 0, "answer": 0, "guess": 0, "hide": 0}}
 
 
 def _private():
@@ -435,26 +435,42 @@ class GameService:
 
     def _auto_start(self, state, now):
         try:
-            self._host_start(state, {}, now)
+            self._start(state, now)
         except HTTPException:
             state["room"]["phaseEndsAt"] = None  # Left for the teacher, who sees why it cannot start.
 
     def _host_start(self, state, data, now):
+        """The teacher may start with however many are here, once everyone has picked their roles."""
+        self._start(state, now, forced=True)
+
+    def _start(self, state, now, forced=False):
         room = state["room"]
         if room["phase"] != "lobby":
             return  # A retried start never redraws roles.
         count = len(state["participants"])
-        if not room["minStudents"] <= count <= room["maxStudents"]:
-            raise HTTPException(409, f"학생이 {room['minStudents']}~{room['maxStudents']}명일 때 시작할 수 있어요. 지금은 {count}명이에요.")
+        if not count:
+            raise HTTPException(409, "들어온 학생이 없어요.")
         waiting = [p for p in state["participants"].values() if not p["prefsDone"]]
         if waiting:
             raise HTTPException(409, f"아직 선호 역할을 고르지 않은 학생이 {len(waiting)}명 있어요.")
         topic = find_topic(room["topicId"])
         if not topic or topic["version"] != room["topic"]["version"]:
             raise HTTPException(409, "주제 데이터가 바뀌었어요. 주제를 다시 선택해 주세요.")
+        role_ids = [r["id"] for r in room["topic"]["roles"]]
         preferences = {uid: (p["preferences"]["first"], p["preferences"]["second"]) for uid, p in state["privatePlayers"].items()}
         try:
-            result = assign_roles([r["id"] for r in room["topic"]["roles"]], preferences, room["settings"]["switcherCount"], self.rng)
+            try:
+                result = assign_roles(role_ids, preferences, room["settings"]["switcherCount"], self.rng)
+            except AssignmentError as exc:
+                # Two switchers asked for, but only one can be drawn: a start the teacher pressed goes on with one.
+                if not forced or exc.code != "not_enough_candidates":
+                    raise
+                room["settings"]["switcherCount"] = 1
+                result = assign_roles(role_ids, preferences, 1, self.rng)
+            if forced and room["settings"]["switcherCount"] >= count > 1:
+                # Everyone votes for that many others, so there must be that many others.
+                room["settings"]["switcherCount"] = count - 1
+                result = assign_roles(role_ids, preferences, count - 1, self.rng)
         except AssignmentError as exc:
             raise HTTPException(409, exc.message) from exc
         for uid, assigned in result["assignments"].items():
@@ -533,10 +549,12 @@ class GameService:
         room["updatedAt"] = now
 
     def _host_end(self, state, data, now):
-        if state["room"]["phase"] == "reveal":
-            start_phase(state, "ended", now)
-        elif state["room"]["phase"] != "ended":
-            raise HTTPException(409, "정체와 투표 결과를 공개한 뒤에 게임을 끝낼 수 있어요.")
+        """The teacher can end the game at any moment. Ended before the reveal there is no result: the
+        vote earns nothing and only the questions and answers so far count."""
+        if state["room"]["phase"] == "ended":
+            return
+        recount_points(state)
+        start_phase(state, "ended", now)
 
     def _host_review(self, state, data, now):
         entry = next((e for e in state["host"]["moderation"] if e["id"] == data["entryId"]), None)
@@ -567,6 +585,11 @@ class GameService:
         room = state["room"]
         private = state["privatePlayers"][uid]
         participant = state["participants"][uid]
+        if action == "ready":
+            # "I am here with my group." The teacher plays the videos once every group is ready.
+            if room["phase"] == "lobby":
+                participant["ready"] = data["ready"]
+            return None
         if action == "preferences":
             if room["phase"] != "lobby":
                 return "게임이 시작되어 선호 역할을 바꿀 수 없어요."

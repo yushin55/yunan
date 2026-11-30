@@ -26,7 +26,10 @@ export default function PastDebates({ exclude, open = false, newTab = false }: {
           {shown.slice(0, RECENT).map((d) => (
             <li key={d.key}>
               <Link className="past-item" to={`/teacher/history/${encodeURIComponent(d.key)}`} {...target}>
-                <strong>{d.topic.shortTitle}</strong>
+                <strong>
+                  {d.group && `${d.group.name} · `}
+                  {d.topic.shortTitle}
+                </strong>
                 <span className="muted small">
                   {fmt(d.endedAt)} · {d.participants.length}명 · 발언 {d.transcript.length}개{d.practice ? " · 연습" : ""}
                 </span>

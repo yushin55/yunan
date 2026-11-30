@@ -76,7 +76,7 @@ export function createPractice(nickname: string, topicId: string | null, now = D
   for (const uid of seats) if (uid !== ME) prefs[uid] = shuffle(roleIds, rng).slice(0, 2) as [string, string];
   const room: Room = {
     roomId: seating ? `practice-${seating.group.index}` : "practice", code: "연습", group: seating?.group, hostUid: "practice-teacher", phase: "lobby", phaseVersion: 0, phaseEndsAt: null, paused: false, pausedRemainingMs: null,
-    participantCount: 6, minStudents: 6, maxStudents: 8, topicId: topic.topicId, topic: publicTopic(topic), event: null, turn: null, floor: null,
+    participantCount: 6, minStudents: 4, maxStudents: 8, topicId: topic.topicId, topic: publicTopic(topic), event: null, turn: null, floor: null,
     settings: { switcherCount: 1, phaseSeconds: SECONDS, micSeconds: MIC_SECONDS }, createdAt: now, endedAt: null,
   };
   return {
@@ -444,7 +444,9 @@ export function act(state: PracticeState, name: string, body: Record<string, unk
     return { state: s };
   }
   if (name === "end") {
-    if (room.phase === "reveal") startPhase(s, "ended", now);
+    if (room.phase === "ended") return { state: s };
+    recountPoints(s);
+    startPhase(s, "ended", now);
     return { state: s };
   }
   if (name === "next") {

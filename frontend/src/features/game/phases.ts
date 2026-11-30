@@ -74,6 +74,9 @@ export const openFloor = (room: Room) => !room.turn || room.turn.stage === "qa";
 
 export const KIND_LABEL: Record<SpeechKind, string> = { statement: "입장 발표", question: "질문", rebuttal: "반론", answer: "답변", opinion: "의견" };
 
+/** Asked before the teacher ends a game whose result is not out yet. */
+export const END_CONFIRM = "지금 게임을 끝낼까요? 되돌릴 수 없어요.\n결과 공개 전이면 정체와 투표 결과 없이, 질문·답변 점수만 반영돼요.";
+
 export const TIMED: Phase[] = ["role", "statement", "event", "rebuttal", "deduce", "vote"];
 
 /** The phases in which the event card is out but, for role switchers, still hidden. */

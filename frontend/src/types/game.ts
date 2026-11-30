@@ -128,6 +128,8 @@ export interface Participant {
   seat: number;
   joinedAt: number;
   connectedAt: number;
+  /** Pressed 준비 before the videos. Missing in practice and in older rooms. */
+  ready?: boolean;
   prefsDone: boolean;
   submitted: string[];
   roleId?: string;

@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import type { Participant } from "../types/game";
 import { ClassBoardLayout, GroupCardBody, rankStudents, type ClassResults } from "../features/class/ClassBoard";
 import { useAutoSummary } from "../features/discussion/useAutoSummary";
 import { PHASE_ORDER, PHASE_SHORT } from "../features/game/phases";
@@ -50,7 +49,7 @@ export default function PracticeClassPage({ practice, onRestart }: { practice: R
   // As in a real class, a group starts once everyone in it has picked. The other groups are computer
   // players only (ready from the start), so they start with the player's group unless started earlier.
   const startIn = useAutoStart(allReady(myRoom, myApi?.state?.participants), () => setResults(actAll("start")));
-  const everyone = useMemo(() => rankStudents(Object.fromEntries((klass?.groups ?? []).map((g, i) => [i, g.state.snapshot.participants as Participant[]]))), [klass]);
+  const everyone = useMemo(() => rankStudents(Object.fromEntries((klass?.groups ?? []).map((g, i) => [i, g.state.snapshot]))), [klass]);
   if (!klass || !myApi) return null;
 
   const restart = () => {
@@ -65,6 +64,7 @@ export default function PracticeClassPage({ practice, onRestart }: { practice: R
         eyebrow={`혼자 연습하기 · ${klass.groups.length}모둠 수업`}
         title={klass.title}
         groupNames={klass.groups.map((g) => g.name)}
+        rooms={klass.groups.map((g) => g.state.snapshot.room)}
         everyone={everyone}
         busy={false}
         error=""

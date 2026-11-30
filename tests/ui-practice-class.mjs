@@ -53,20 +53,14 @@ try {
   await expect(cards.nth(1).getByTestId('group-count')).toContainText('6/8명 · 역할 고름 6');
   await expect(page.getByTestId('class-intro-waiting')).toHaveCount(0); // No videos to send in practice.
 
-  console.log('one group starts on its own; the class controls reach only the groups they apply to');
+  console.log('one group starts on its own; the class has no start, pause or resume');
   await cards.nth(1).getByTestId('group-start').click();
   await expect(cards.nth(1)).not.toHaveAttribute('data-phase', 'lobby');
   await expect(cards.nth(2)).toHaveAttribute('data-phase', 'lobby');
-  await page.getByTestId('class-pause').click();
-  await expect(page.getByTestId('class-results')).toContainText('2모둠 적용됨');
-  await expect(page.getByTestId('class-results').locator('li')).toHaveCount(1);
-  await expect(cards.nth(1).locator('.bar-timer')).toContainText('멈춤');
-  await page.getByTestId('class-resume').click();
-  await expect(cards.nth(1).locator('.bar-timer')).not.toContainText('멈춤');
+  for (const id of ['class-pause', 'class-resume', 'class-start']) await expect(page.getByTestId(id)).toHaveCount(0);
   // The player's group cannot start before the player has picked roles.
-  await page.getByTestId('class-start').click();
-  await expect(page.getByTestId('class-results')).toContainText('1모둠 먼저 선호 역할을 골라 주세요.');
-  await expect(page.getByTestId('class-results')).toContainText('3모둠 적용됨');
+  await expect(cards.nth(0).getByTestId('group-start')).toBeDisabled();
+  await cards.nth(2).getByTestId('group-start').click();
   await expect(cards.nth(2)).not.toHaveAttribute('data-phase', 'lobby');
 
   // Statements come first and earn no points (only questions and answers do), so look at how often they spoke.
@@ -109,6 +103,19 @@ try {
   await expect(phone.getByTestId('group-card')).toHaveCount(2);
   expect(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await phone.screenshot({ path: 'artifacts/practice-class-phone.png', fullPage: true });
+
+  console.log('the teacher ends every group at any moment');
+  await phone.getByTestId('group-card').nth(1).getByTestId('group-start').click();
+  await expect(phone.getByTestId('group-card').nth(1)).not.toHaveAttribute('data-phase', 'lobby');
+  await phone.getByTestId('class-end').click();
+  for (const i of [0, 1]) await expect(phone.getByTestId('group-card').nth(i)).toHaveAttribute('data-phase', 'ended');
+  await phone.getByTestId('practice-class-student').click();
+  await expect(phone.getByTestId('ended-early')).toBeVisible();
+  await expect(phone.getByTestId('reveal-switcher')).toHaveCount(0);
+  await phone.screenshot({ path: 'artifacts/practice-class-ended-early.png', fullPage: true });
+  await cards.nth(1).getByTestId('group-end').click();
+  await expect(cards.nth(1)).toHaveAttribute('data-phase', 'ended');
+  await expect(cards.nth(2)).not.toHaveAttribute('data-phase', 'ended');
 
   console.log('starting over goes back to the topic cards; one-group practice still works');
   await page.getByTestId('practice-class-restart').click();

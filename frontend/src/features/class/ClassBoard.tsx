@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import type { ClassSnapshot, IntroStep, Participant, Snapshot } from "../../types/game";
-import { KIND_LABEL, PHASE_SHORT } from "../game/phases";
+import type { ClassSnapshot, IntroStep, Participant, Room, Rounds, Snapshot } from "../../types/game";
+import { END_CONFIRM, KIND_LABEL, PHASE_SHORT } from "../game/phases";
 import { usePhaseTimer } from "../game/usePhaseTimer";
 import { useFloor } from "../discussion/floor";
+import { turnsOfKind } from "../teacher/ParticipationBoard";
 import RoomCode from "../room/RoomCode";
 import type { RoomApi } from "../room/useRoom";
 
@@ -12,16 +13,21 @@ const INTRO_STEPS: { step: IntroStep; label: string }[] = [
   { step: "waiting", label: "대기" },
   { step: "briefing", label: "이슈 브리핑" },
   { step: "rules", label: "게임 규칙" },
-  { step: "roles", label: "역할 고르기" },
 ];
 
 export type ClassResults = NonNullable<ClassSnapshot["results"]>;
-export type ClassStudent = Participant & { group: number };
+const KINDS = ["statement", "question", "answer", "opinion"] as const;
+export type ClassStudent = Participant & { group: number; kinds: Record<(typeof KINDS)[number], number> };
+export type ClassGroups = Record<number, { room: Room; participants: Participant[]; rounds: Rounds }>;
+
+const KIND_TITLE: Record<(typeof KINDS)[number], string> = { statement: "발표", question: "질문", answer: "답변", opinion: "의견" };
 
 /** Everyone in every group, most points first. */
-export function rankStudents(groups: Record<number, Participant[]>): ClassStudent[] {
+export function rankStudents(groups: ClassGroups): ClassStudent[] {
   return Object.entries(groups)
-    .flatMap(([index, list]) => list.map((p) => ({ ...p, group: Number(index) })))
+    .flatMap(([index, { participants, rounds }]) =>
+      participants.map((p) => ({ ...p, group: Number(index), kinds: Object.fromEntries(KINDS.map((k) => [k, turnsOfKind(rounds, p.uid, k)])) as ClassStudent["kinds"] })),
+    )
     .sort((a, b) => (b.points ?? 0) - (a.points ?? 0) || (b.spoke ?? 0) - (a.spoke ?? 0) || a.nickname.localeCompare(b.nickname, "ko"));
 }
 
@@ -34,6 +40,7 @@ export function ClassBoardLayout({
   title,
   code,
   groupNames,
+  rooms,
   everyone,
   busy,
   error,
@@ -49,6 +56,8 @@ export function ClassBoardLayout({
   title: string;
   code?: string;
   groupNames: string[];
+  /** Every group's room, as far as they have loaded. */
+  rooms: Room[];
   everyone: ClassStudent[];
   busy: boolean;
   error: string;
@@ -62,6 +71,19 @@ export function ClassBoardLayout({
   children: ReactNode;
 }) {
   const total = everyone.length;
+  const lobby = rooms.filter((r) => r.phase === "lobby");
+  const unfinished = rooms.some((r) => r.phase !== "ended");
+  // One button plays the videos in order for every waiting group at once, from wherever the last of them
+  // is. From picking roles on the groups go by themselves.
+  const steps = lobby.filter((r) => r.intro?.step !== "roles").map((r) => INTRO_STEPS.findIndex((s) => s.step === (r.intro?.step ?? "waiting")));
+  const nextIntro = intro && steps.length > 0 ? INTRO_STEPS[Math.min(...steps) + 1] : undefined;
+  // Groups nobody joined have nobody to wait for.
+  const people = (r: Room) => everyone.filter((p) => p.group === r.group?.index);
+  const joined = lobby.filter((r) => people(r).length > 0);
+  const notReady = joined.filter((r) => r.intro?.step === "waiting" && !people(r).every((p) => p.ready));
+  const endAll = () => {
+    if (confirm(`모든 모둠을 끝내요. ${END_CONFIRM}`)) onAll("end");
+  };
   return (
     <main className="class-board" data-testid="class-board">
       {top}
@@ -76,30 +98,25 @@ export function ClassBoardLayout({
 
       <section className="panel class-board-controls" aria-label="모든 모둠 한꺼번에">
         <h2>모든 모둠 한꺼번에</h2>
-        {intro && (
-          <div className="class-board-row">
-            <span className="muted small">시작 전 영상</span>
-            {INTRO_STEPS.map(({ step, label }) => (
-              <button key={step} className="button ghost small" data-testid={`class-intro-${step}`} disabled={busy} onClick={() => onAll("intro", { step })}>
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
         <div className="class-board-row">
-          <button className="button primary" data-testid="class-start" disabled={busy} onClick={() => onAll("start")}>
-            준비된 모둠 모두 시작
-          </button>
-          <button className="button ghost" data-testid="class-pause" disabled={busy} onClick={() => onAll("pause")}>
-            모두 일시정지
-          </button>
-          <button className="button ghost" data-testid="class-resume" disabled={busy} onClick={() => onAll("resume")}>
-            모두 재개
-          </button>
-          <button className="button ghost" data-testid="class-end" disabled={busy} onClick={() => onAll("end")}>
-            결과 나온 모둠 종료
+          {nextIntro && (
+            <button className="button primary" data-testid={`class-intro-${nextIntro.step}`} disabled={busy || joined.length === 0 || notReady.length > 0} onClick={() => onAll("intro", { step: nextIntro.step })}>
+              {nextIntro.label} 영상 모두 틀기
+            </button>
+          )}
+          <button className="button danger" data-testid="class-end" disabled={busy || !unfinished} onClick={endAll}>
+            모두 강제 종료
           </button>
         </div>
+        {nextIntro && (
+          <p className={notReady.length ? "class-board-waiting" : "muted small"} data-testid="class-ready" aria-live="polite">
+            {joined.length === 0
+              ? "학생이 들어오면 모둠별 준비 상태가 보여요."
+              : notReady.length > 0
+                ? `준비가 안 된 모둠: ${notReady.map((r) => `${groupNames[r.group!.index]} (${people(r).filter((p) => p.ready).length}/${people(r).length})`).join(" · ")}`
+                : "모든 모둠이 준비됐어요."}
+          </p>
+        )}
         {error && (
           <p className="error-box" role="alert">
             {error}
@@ -120,11 +137,12 @@ export function ClassBoardLayout({
       <div className="class-board-grid">{children}</div>
 
       <section className="panel class-board-points" data-testid="class-points">
-        <h2>점수</h2>
+        <h2>학생별 발언과 점수</h2>
         <p className="muted small">질문과 답변이 기록될 때마다 1점씩(마이크를 한 번 켜고 말할 때마다), 결과 공개 때 전환자를 맞히면 4점, 전환자가 가장 많은 표를 받지 않으면 4점이 더해져요. 표현 점검에 걸린 말은 선생님이 공개해야 들어가고, 지운 말은 빠져요.</p>
         {total === 0 ? (
           <p className="muted empty">아직 들어온 학생이 없어요.</p>
         ) : (
+          <div className="roster-scroll">
           <table className="roster">
             <thead>
               <tr>
@@ -132,6 +150,9 @@ export function ClassBoardLayout({
                 <th scope="col">학생</th>
                 <th scope="col">모둠</th>
                 <th scope="col" className="num">발언</th>
+                {KINDS.map((k) => (
+                  <th key={k} scope="col" className="num">{KIND_TITLE[k]}</th>
+                ))}
                 <th scope="col" className="num">점수</th>
               </tr>
             </thead>
@@ -142,6 +163,9 @@ export function ClassBoardLayout({
                   <th scope="row">{p.nickname}</th>
                   <td>{groupNames[p.group]}</td>
                   <td className="num">{p.spoke ?? 0}번</td>
+                  {KINDS.map((k) => (
+                    <td key={k} className="num" data-testid={`class-${k}`}>{p.kinds[k]}</td>
+                  ))}
                   <td className="num">
                     <strong>{p.points ?? 0}</strong>
                   </td>
@@ -149,6 +173,7 @@ export function ClassBoardLayout({
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </section>
       {footer}
@@ -207,14 +232,28 @@ export function GroupCardBody({
   const points = participants.reduce((sum, p) => sum + (p.points ?? 0), 0);
   const top = [...participants].sort((a, b) => (b.points ?? 0) - (a.points ?? 0)).slice(0, 3).filter((p) => (p.points ?? 0) > 0);
   const lobby = room.phase === "lobby";
+  const waiting = lobby && room.intro?.step === "waiting";
+  const here = participants.filter((p) => p.ready);
+  const groupReady = waiting && participants.length > 0 && here.length === participants.length;
   const timed = !lobby && room.phase !== "reveal" && room.phase !== "ended";
+  const start = () => {
+    if (participants.length >= room.minStudents || confirm(`${name}: 학생이 ${participants.length}명뿐이에요. 그래도 지금 시작할까요?`)) void action("start");
+  };
+  const end = () => {
+    if (room.phase === "reveal" || confirm(`${name}: ${END_CONFIRM}`)) void action("end");
+  };
   return (
-    <article className={`panel group-card phase-${room.phase}${floor ? " live" : ""}`} data-testid="group-card" data-phase={room.phase}>
+    <article className={`panel group-card phase-${room.phase}${floor ? " live" : ""}${groupReady ? " ready" : ""}`} data-testid="group-card" data-phase={room.phase}>
       <header className="group-card-head">
         <h3>{name}</h3>
         <span className="phase-pill">
           <strong>{PHASE_SHORT[room.phase]}</strong>
         </span>
+        {waiting && participants.length > 0 && (
+          <span className={`ready-chip${groupReady ? " on" : ""}`} data-testid="group-ready">
+            {groupReady ? "준비 완료" : `준비 ${here.length}/${participants.length}`}
+          </span>
+        )}
         {timer.label && <span className={`bar-timer${timer.paused ? " paused" : ""}`}>{timer.paused ? "멈춤 " : ""}{timer.label}</span>}
         <span className="bar-spacer" />
         <span className={`net ${online ? "on" : "off"}`}>{online ? "연결됨" : "끊김"}</span>
@@ -223,7 +262,7 @@ export function GroupCardBody({
         <div>
           <dt>학생</dt>
           <dd data-testid="group-count">
-            {participants.length}/{room.maxStudents}명{lobby && ` · 역할 고름 ${ready}`}
+            {participants.length}/{room.maxStudents}명{lobby && !waiting && ` · 역할 고름 ${ready}`}
           </dd>
         </div>
         <div>
@@ -244,8 +283,10 @@ export function GroupCardBody({
           <>
             <strong>{speaker.nickname}</strong> 차례 · 마이크 대기
           </>
+        ) : waiting && participants.length > 0 && !groupReady ? (
+          `준비 전: ${participants.filter((p) => !p.ready).map((p) => p.nickname).join(", ")}`
         ) : lobby ? (
-          participants.length < room.minStudents ? `${room.minStudents - participants.length}명 더 필요해요` : ready < participants.length ? `${participants.length - ready}명이 역할을 고르는 중` : "시작할 수 있어요"
+          participants.length < room.minStudents ? `${room.minStudents - participants.length}명 더 필요해요` : !waiting && ready < participants.length ? `${participants.length - ready}명이 역할을 고르는 중` : waiting ? "영상을 기다리고 있어요" : "곧 시작해요"
         ) : (
           <span className="muted">지금 말하는 사람 없음</span>
         )}
@@ -280,9 +321,15 @@ export function GroupCardBody({
             다음
           </button>
         )}
-        {lobby && (
-          <button className="button ghost small" data-testid="group-start" disabled={busy} onClick={() => void action("start")}>
+        {/* A real group starts by itself once everyone has picked; a practice group of computer players has nobody to wait for. */}
+        {lobby && alwaysOnline && (
+          <button className="button ghost small" data-testid="group-start" disabled={busy || participants.length === 0 || ready < participants.length} onClick={start}>
             이 모둠 시작
+          </button>
+        )}
+        {room.phase !== "ended" && (
+          <button className="button danger small" data-testid="group-end" disabled={busy} onClick={end}>
+            종료
           </button>
         )}
       </footer>

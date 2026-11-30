@@ -81,7 +81,7 @@ function TeacherLogin() {
       <section className="panel login-card">
         <span className="eyebrow">선생님 로그인</span>
         <h1>{pathname.startsWith("/teacher/history") ? "내 토론 기록을 보려면 로그인해 주세요" : "선생님 계정으로 로그인해 주세요"}</h1>
-        <p className="muted">게임 방을 열고 진행하는 선생님만 로그인이 필요해요. 학생은 로그인 없이 방 코드로 바로 들어와요. 로그인한 뒤 대학명과 교과목명을 적고 이용약관에 동의하면 시작할 수 있어요.</p>
+        <p className="muted">게임 방을 열고 진행하는 선생님만 로그인이 필요해요. 학생은 로그인 없이 방 코드로 바로 들어와요. 로그인한 뒤 학교명과 교과목명을 적고 이용약관에 동의하면 시작할 수 있어요.</p>
         <div className="login-buttons">
           <button type="button" className="login-button google" data-testid="login-google" disabled={busy} onClick={() => run(signInWithGoogle)}>
             <GoogleMark /> 구글로 로그인

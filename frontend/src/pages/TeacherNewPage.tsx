@@ -12,15 +12,6 @@ import { useTopics } from "../features/topics/useTopics";
 // seven minutes, and before the vote three minutes of last reasoning. The teacher can change them in the lobby.
 const QUICK_PHASES = { role: 20, statement: 60, event: 420, deduce: 180, vote: 20 };
 const GROUP_CHOICES = [1, 2, 3, 4, 5, 6, 7, 8];
-// Six to eight in a group: the fewest groups that seat everyone.
-const SUGGEST: [number, number][] = [
-  [20, 3],
-  [24, 3],
-  [25, 4],
-  [30, 4],
-  [32, 4],
-  [36, 5],
-];
 
 export default function TeacherNewPage() {
   const { catalog, error: loadError } = useTopics();
@@ -96,10 +87,10 @@ export default function TeacherNewPage() {
                 </label>
               ))}
             </div>
-            <small className="muted">처음에는 1명을 추천해요. 단계별 시간은 대기실에서 바꿀 수 있어요.</small>
+            <small className="muted">처음에는 1명을 추천해요.{groups === 1 && " 단계별 시간은 대기실에서 바꿀 수 있어요."}</small>
           </fieldset>
           <fieldset className="inline-field" data-testid="group-count">
-            <legend>모둠 수</legend>
+            <legend>모둠 수 ({catalog.config.minStudents}~{catalog.config.maxStudents}명)</legend>
             <div className="segmented">
               {GROUP_CHOICES.map((n) => (
                 <label key={n} className={groups === n ? "active" : ""}>
@@ -107,13 +98,13 @@ export default function TeacherNewPage() {
                 </label>
               ))}
             </div>
-            <small className="muted">
-              {groups === 1
-                ? `학생 ${catalog.config.minStudents}~${catalog.config.maxStudents}명이 한 게임을 해요.`
-                : `학생 ${groups * catalog.config.minStudents}~${groups * catalog.config.maxStudents}명이 ${groups}개 모둠으로 나뉘어 동시에 해요. 학생은 수업 코드 하나로 들어와 모둠을 고르거나 자동으로 배정돼요. 모둠마다 시간·마이크·발언 기록이 따로예요.`}
-            </small>
+            <p className="group-summary">
+              <strong>
+                모두 {groups * catalog.config.minStudents}~{groups * catalog.config.maxStudents}명
+              </strong>
+              {groups > 1 && "학생은 수업 코드로 들어와 모둠을 골라요."}
+            </p>
           </fieldset>
-          {groups > 1 && <p className="muted small">학생 수로 고르기: {SUGGEST.map(([n, g]) => `${n}명 → ${g}모둠`).join(" · ")}</p>}
           <CaptureChoice value={capture} onChange={setCapture} />
           {error && (
             <p className="error-box" role="alert">

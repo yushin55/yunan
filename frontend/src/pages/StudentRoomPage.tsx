@@ -24,7 +24,7 @@ import type { TableCard } from "../features/game/CardStrip";
 import PreferencePicker from "../features/roles/PreferencePicker";
 import { IdentityBanner } from "../features/roles/SecretRole";
 import type { RoomApi } from "../features/room/useRoom";
-import RevealView from "../features/voting/RevealView";
+import RevealView, { EndedEarly } from "../features/voting/RevealView";
 import VotePanel, { togglePick } from "../features/voting/VotePanel";
 import { roleName } from "../features/roles/roleName";
 import type { EventCard as Event, Me, Participant, Reveal, Role, Room, Rounds } from "../types/game";
@@ -119,8 +119,8 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
   const center = (
     <>
       {phase === "role" && myRole && <RoleZoom me={me} role={myRole} roles={room.topic.roles} confirmed={Boolean(self?.submitted.includes("role"))} disabled={busy || room.paused} onConfirm={() => void action("confirm-role")} />}
-      {(phase === "reveal" || phase === "ended") && rounds.reveal && <ResultPopup key={phase} reveal={rounds.reveal} participants={participants} room={room} me={me} />}
-      {phase === "lobby" && <LobbyFlow key={`${room.topicId}.${room.createdAt}`} room={room} me={me} participants={participants} busy={busy} offset={offset} bare onPrefs={(first, second) => void action("preferences", { first, second })} />}
+      {(phase === "ended" || (phase === "reveal" && rounds.reveal)) && <ResultPopup key={phase} reveal={rounds.reveal} participants={participants} room={room} me={me} />}
+      {phase === "lobby" && <LobbyFlow key={`${room.topicId}.${room.createdAt}`} room={room} me={me} participants={participants} busy={busy} offset={offset} bare onPrefs={(first, second) => void action("preferences", { first, second })} onReady={(ready) => void action("ready", { ready })} />}
     </>
   );
   // Small things at the side: the microphone, the questions, my memo, the vote.
@@ -221,7 +221,7 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
                 {error}
               </p>
             )}
-            {phase === "lobby" && <LobbyFlow key={`${room.topicId}.${room.createdAt}`} room={room} me={me} participants={participants} busy={busy} offset={offset} onPrefs={(first, second) => void action("preferences", { first, second })} />}
+            {phase === "lobby" && <LobbyFlow key={`${room.topicId}.${room.createdAt}`} room={room} me={me} participants={participants} busy={busy} offset={offset} onPrefs={(first, second) => void action("preferences", { first, second })} onReady={(ready) => void action("ready", { ready })} />}
             {phase !== "lobby" && (
               <>
                 {center}
@@ -254,7 +254,7 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
  * the whole screen; once roles are chosen the student is back in the lobby around the table.
  */
 /** `bare`: at the 3D table the lobby shows nothing but the characters, so the summaries step aside. */
-function LobbyFlow({ room, me, participants, busy, offset, onPrefs, bare }: { room: Room; me: Me; participants: Participant[]; busy: boolean; offset: number; onPrefs: (first: string, second: string) => void; bare?: boolean }) {
+function LobbyFlow({ room, me, participants, busy, offset, onPrefs, onReady, bare }: { room: Room; me: Me; participants: Participant[]; busy: boolean; offset: number; onPrefs: (first: string, second: string) => void; onReady: (ready: boolean) => void; bare?: boolean }) {
   const key = `bridge.briefed.${room.roomId}.${room.createdAt}.${room.topicId}`;
   const [briefed, setBriefed] = useState(() => {
     try {
@@ -266,13 +266,15 @@ function LobbyFlow({ room, me, participants, busy, offset, onPrefs, bare }: { ro
   const [videoDone, setVideoDone] = useState(false);
   const [rulesRead, setRulesRead] = useState(Boolean(me.preferences));
   const [rulesWatched, setRulesWatched] = useState(false);
+  // The teacher only plays the videos: when the rules end, picking roles opens by itself.
+  const [rulesEnded, setRulesEnded] = useState("");
   const [rechoosing, setRechoosing] = useState(false);
   // "나가기" closes the full-screen steps; the lobby then offers to continue where they stopped.
   const [away, setAway] = useState(false);
   // A real room: the teacher decides when the class watches each video, and everyone watches together.
   // Practice rooms have no `intro` and go at the student's own pace.
   const led = room.intro;
-  const step = led ? { waiting: 0, briefing: 0, rules: 1, roles: 2 }[led.step] : !briefed ? 0 : !rulesRead ? 1 : 2;
+  const step = led ? (led.step === "rules" && rulesEnded === introKey(led) ? 2 : { waiting: 0, briefing: 0, rules: 1, roles: 2 }[led.step]) : !briefed ? 0 : !rulesRead ? 1 : 2;
   // Practice has no teacher-led step: leave mine where the classroom screen can follow it.
   useEffect(() => {
     if (led) return;
@@ -344,7 +346,7 @@ function LobbyFlow({ room, me, participants, busy, offset, onPrefs, bare }: { ro
         <>
           {led?.step === "waiting" ? (
             <div className="intro-waiting" data-testid="intro-waiting">
-              <strong>선생님이 영상을 시작하면 다 함께 봐요</strong>
+              <TeamReady room={room} me={me} participants={participants} busy={busy} onReady={onReady} />
             </div>
           ) : led ? (
             <IssueBriefing key={introKey(led)} briefing={room.topic.briefing} topicId={room.topicId} headline={room.topic.shortTitle} startAt={introElapsed(led, offset)} startPaused={led.pausedAt != null} />
@@ -366,7 +368,7 @@ function LobbyFlow({ room, me, participants, busy, offset, onPrefs, bare }: { ro
             <h2>게임 규칙</h2>
           </div>
           {led ? (
-            <RulesVideo key={introKey(led)} startAt={introElapsed(led, offset)} startPaused={led.pausedAt != null} />
+            <RulesVideo key={introKey(led)} startAt={introElapsed(led, offset)} startPaused={led.pausedAt != null} onFinish={() => setRulesEnded(introKey(led))} />
           ) : (
             <RulesVideo onFinish={() => setRulesWatched(true)} onNext={() => setRulesRead(true)} nextLabel="역할 고르러 가기" />
           )}
@@ -399,6 +401,33 @@ function LobbyFlow({ room, me, participants, busy, offset, onPrefs, bare }: { ro
         </>
       )}
     </FlowOverlay>
+  );
+}
+
+/** Before the videos: who is in my group, and whether each of us is ready. */
+function TeamReady({ room, me, participants, busy, onReady }: { room: Room; me: Me; participants: Participant[]; busy: boolean; onReady: (ready: boolean) => void }) {
+  const ready = Boolean(participants.find((p) => p.uid === me.uid)?.ready);
+  const count = participants.filter((p) => p.ready).length;
+  return (
+    <div className="team-ready" data-testid="team-ready">
+      <h2>{room.group ? `${room.group.name} 팀원` : "함께하는 사람"}</h2>
+      <p className="muted" aria-live="polite">
+        준비 {count}/{participants.length}명
+        {participants.length < room.minStudents && ` · ${room.minStudents - participants.length}명 더 들어와야 해요`}
+      </p>
+      <ul>
+        {participants.map((p) => (
+          <li key={p.uid} className={p.ready ? "ready" : ""} data-testid="team-member">
+            <strong>{p.uid === me.uid ? `${p.nickname} (나)` : p.nickname}</strong>
+            <span>{p.ready ? <><Check size={15} aria-hidden /> 준비 완료</> : "준비 전"}</span>
+          </li>
+        ))}
+      </ul>
+      <button className={`button large full ${ready ? "ghost" : "primary"}`} data-testid="ready" aria-pressed={ready} disabled={busy} onClick={() => onReady(!ready)}>
+        {ready ? "준비 취소" : "준비"}
+      </button>
+      <p className="muted small">{ready ? "모두 준비되면 선생님이 영상을 틀어요." : "팀원을 확인하고 준비를 눌러 주세요."}</p>
+    </div>
   );
 }
 
@@ -555,13 +584,13 @@ function QuestionsPopup({ rounds, participants, me, room, offset }: { rounds: Ro
 
 /** The result as a popup over the table. Its header holds the close button; closed, a small button brings it back. */
 /** The result stage shows this alone: no cards, no closing it; only leaving the game. */
-function ResultPopup({ reveal, participants, room, me }: { reveal: Reveal; participants: Participant[]; room: Room; me: Me }) {
+function ResultPopup({ reveal, participants, room, me }: { reveal?: Reveal; participants: Participant[]; room: Room; me: Me }) {
   return (
     <section className="panel result-popup" role="dialog" aria-label="게임 결과" data-testid="result-popup">
       <header className="result-head">
         <strong>{room.phase === "ended" ? "게임이 끝났어요" : "결과"}</strong>
       </header>
-      <RevealView reveal={reveal} participants={participants} topic={room.topic} myUid={me.uid} />
+      {reveal ? <RevealView reveal={reveal} participants={participants} topic={room.topic} myUid={me.uid} /> : <EndedEarly participants={participants} myUid={me.uid} />}
       {/* ponytail: leaves to the home screen; a practice game stays saved until "처음부터 다시". */}
       <Link to="/" className="button primary large result-exit" data-testid="game-exit">
         게임 종료

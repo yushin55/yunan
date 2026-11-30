@@ -11,15 +11,15 @@ export default function JoinPage() {
   const [nickname, setNickname] = useState(savedNickname());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // A class code (several groups): the student picks their group, or lets the server seat them.
+  // A class code (several groups): the student picks their group.
   const [lesson, setLesson] = useState<ClassLookup | null>(null);
   const navigate = useNavigate();
 
-  const enter = async (group?: number | null) => {
+  const enter = async (group: number) => {
     setBusy(true);
     setError("");
     try {
-      const snapshot = await api<Snapshot>("/api/classes/join", { nickname: nickname.trim(), code: code.trim().toUpperCase(), ...(group != null ? { group } : {}) });
+      const snapshot = await api<Snapshot>("/api/classes/join", { nickname: nickname.trim(), code: code.trim().toUpperCase(), group });
       navigate(`/room/${snapshot.room.roomId}`);
     } catch (e) {
       setError((e as Error).message);
@@ -74,9 +74,6 @@ export default function JoinPage() {
               );
             })}
           </div>
-          <button className="button primary full large" data-testid="group-auto" disabled={busy} onClick={() => void enter(null)}>
-            {busy ? "들어가는 중…" : "선생님이 정해 준 모둠이 없어요 · 자동으로 들어가기"} <ArrowRight size={18} />
-          </button>
           {error && (
             <p className="error-box" role="alert">
               {error}

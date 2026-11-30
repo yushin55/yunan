@@ -1,6 +1,6 @@
 // Account-scoped cache. TeacherWorkspace syncs it with the signed-in teacher's private records.
 import type { ReportEdits } from "./report";
-import type { DiscussionSummary, GameSettings, ModerationEntry, Participant, Phase, Reveal, Topic, TranscriptLine } from "../../types/game";
+import type { DiscussionSummary, GameSettings, GroupInfo, ModerationEntry, Participant, Phase, Reveal, Topic, TranscriptLine } from "../../types/game";
 
 /** One note: about a student (`uid`) or the class in general (`uid: null`). */
 export interface MemoEntry {
@@ -53,6 +53,8 @@ export interface PastDebate {
   key: string;
   roomId?: string;
   roomCode: string;
+  /** Which group of which class. Missing on single rooms and on games kept before groups were. */
+  group?: GroupInfo;
   topic: Topic;
   createdAt: number;
   endedAt: number;
@@ -70,7 +72,8 @@ const NOTES = "bridge.teacherNotes.";
 const EDITS = "bridge.reportEdits.";
 const AI = "bridge.aiReports.";
 const HISTORY = "bridge.debateHistory";
-const KEEP = 30;
+// A class keeps one per group, up to eight at a time.
+const KEEP = 120;
 type RecordField = "notes" | "edits" | "aiReports" | "debate";
 export interface TeacherRecord {
   key: string;

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import IssueBriefing from "../briefing/IssueBriefing";
 import RulesVideo from "../briefing/RulesVideo";
 import { introElapsed, introRun } from "../briefing/intro";
@@ -7,18 +8,17 @@ const STEPS: { step: IntroStep; label: string }[] = [
   { step: "waiting", label: "대기" },
   { step: "briefing", label: "이슈 브리핑" },
   { step: "rules", label: "게임 규칙" },
-  { step: "roles", label: "역할 고르기" },
 ];
 export const NEXT: Record<IntroStep, { step: IntroStep; label: string } | null> = {
   waiting: { step: "briefing", label: "이슈 브리핑 영상 시작" },
   briefing: { step: "rules", label: "다음: 게임 규칙 영상 시작" },
-  rules: { step: "roles", label: "다음: 역할 고르기 시작" },
+  rules: null, // Picking roles opens by itself when the rules end.
   roles: null,
 };
 
 /**
  * Before the game the teacher runs the videos for the whole class: every student's screen plays the
- * same video from the same moment, and nobody moves on until the teacher does. The teacher's own
+ * same video from the same moment, and nobody moves on until the teacher does. When the rules end, picking roles opens by itself. The teacher's own
  * copy plays in step, so it can go on the projector too; its end card moves the class on, even in full screen.
  * The teacher's copy keeps every control (seek, scenes, pause, skip) and each move takes the class's screens along.
  * `preview`: practice, where only this screen follows the steps and the student screen keeps its own pace (no longer changes the view).
@@ -46,6 +46,9 @@ export default function IntroControl({
   hideVideo?: boolean;
 }) {
   const next = NEXT[intro.step];
+  const [rulesEnded, setRulesEnded] = useState("");
+  const picking = intro.step === "roles" || (intro.step === "rules" && rulesEnded === introRun(intro));
+  const ready = participants.filter((p) => p.ready).length;
   const picked = participants.filter((p) => p.prefsDone).length;
   const go = (step: IntroStep) => {
     if (!busy) onStep(step);
@@ -90,12 +93,18 @@ export default function IntroControl({
           />
         </div>
       )}
-      {!hideVideo && intro.step === "rules" && (
+      {!hideVideo && intro.step === "rules" && !picking && (
         <div className="video-fit">
-          <RulesVideo key={introRun(intro)} startAt={introElapsed(intro, offset)} startPaused={intro.pausedAt != null} onControl={onMove} onNext={() => go("roles")} nextLabel="역할 고르기 시작" />
+          <RulesVideo key={introRun(intro)} startAt={introElapsed(intro, offset)} startPaused={intro.pausedAt != null} onControl={onMove} onFinish={() => setRulesEnded(introRun(intro))} />
         </div>
       )}
-      {intro.step === "roles" && (
+      {intro.step === "waiting" && room.intro && (
+        <p className="intro-state" data-testid="ready-count">
+          준비 {ready}/{participants.length}명
+          {ready < participants.length && ` · 아직: ${participants.filter((p) => !p.ready).map((p) => p.nickname).join(", ")}`}
+        </p>
+      )}
+      {picking && (
         <p className="intro-state">
           역할 고르기 {picked}/{participants.length}명
         </p>

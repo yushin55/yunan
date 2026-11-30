@@ -7,7 +7,7 @@ import { MemoList } from "../features/teacher/PhaseMemo";
 import TeacherReport from "../features/teacher/TeacherReport";
 import { loadDebate } from "../features/teacher/teacherStorage";
 import { useTeacherStorage } from "../features/teacher/useTeacherStorage";
-import RevealView from "../features/voting/RevealView";
+import RevealView, { EndedEarly } from "../features/voting/RevealView";
 import { fmtDay, fmtTime, OUTCOME_SHORT } from "./DebateHistoryPage";
 
 /** A finished debate from the signed-in teacher's private records. */
@@ -36,9 +36,10 @@ export default function DebateResultPage() {
         <span className="topic-chip" title={d.topic.title}>
           {d.topic.title}
         </span>
+        {d.group && <span className="group-chip">{d.group.name}</span>}
         {!d.practice && (
           <span className="code-chip">
-            방 코드 <strong>{d.roomCode}</strong>
+            {d.group ? "수업 코드" : "방 코드"} <strong>{d.group?.classCode ?? d.roomCode}</strong>
           </span>
         )}
         {d.practice && (
@@ -64,7 +65,10 @@ export default function DebateResultPage() {
               <RevealView reveal={d.reveal} participants={d.participants} topic={d.topic} />
             </section>
           ) : (
-            <p className="banner">투표 결과가 저장되지 않은 토론이에요.</p>
+            <section className="panel result-panel">
+              <h3>결과</h3>
+              <EndedEarly participants={d.participants} />
+            </section>
           )}
 
           <TeacherReport topic={d.topic} participants={d.participants} transcript={d.transcript} moderation={d.moderation} notes={d.notes} at={d.endedAt} editKey={d.key} roomId={d.practice ? undefined : (d.roomId ?? d.key.split("-")[0])} />

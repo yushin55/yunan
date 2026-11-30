@@ -38,10 +38,13 @@ const shot = (who, file) => who.page.screenshot({ path: `artifacts/${file}.png`,
 // Students see the phase in the top status bar; the teacher keeps the larger phase header.
 const phaseTitle = (who) => who.page.locator('.phase-header h2, [data-testid=phase-pill]').first();
 
-// The teacher runs the videos for everyone: waiting, the briefing, the rules, then role picking.
+// The teacher runs the videos for everyone: waiting, the briefing, the rules; role picking opens when the rules end.
 // Students cannot move on by themselves.
 async function teacherRunsIntro(teacher, students) {
-  for (const student of students) await expect(student.page.getByTestId('intro-waiting')).toBeVisible();
+  for (const student of students) {
+    await expect(student.page.getByTestId('team-member')).toHaveCount(students.length);
+    await student.page.getByTestId('ready').click();
+  }
   await teacher.page.getByRole('tab', { name: /시작 전 영상/ }).click(); // The videos have their own section.
   await teacher.page.getByTestId('intro-next').click(); // Briefing: every screen starts playing.
   for (const student of students) {
@@ -53,7 +56,7 @@ async function teacherRunsIntro(teacher, students) {
   for (const student of students) await expect(student.page.getByTestId('video-end')).toBeVisible();
   await teacher.page.getByTestId('intro-next').click(); // Rules.
   for (const student of students) await expect(student.page.getByTestId('rules-video')).toBeVisible();
-  await teacher.page.getByTestId('intro-next').click(); // Role picking.
+  await teacher.page.getByTestId('rules-video').getByTestId('video-skip').click(); // The video ends: role picking opens by itself.
 }
 
 // Role cards: the "1순위로" / "2순위로" buttons under each card, then confirm.

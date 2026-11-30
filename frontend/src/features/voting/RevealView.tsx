@@ -66,7 +66,7 @@ export default function RevealView({ reveal, participants, topic, myUid, compact
  * switcher named in the vote, 4 for a switcher who did not get the most votes. Games saved before
  * scoring have no `score` and show no table.
  */
-export function ScoreTable({ participants, myUid }: { participants: Participant[]; myUid?: string }) {
+export function ScoreTable({ participants, myUid, voted = true }: { participants: Participant[]; myUid?: string; /** False when the game ended before the result: the vote earns nothing. */ voted?: boolean }) {
   const rows = participants.filter((p) => p.score).sort((a, b) => (b.points ?? 0) - (a.points ?? 0) || a.seat - b.seat);
   if (!rows.length) return null;
   return (
@@ -79,8 +79,8 @@ export function ScoreTable({ participants, myUid }: { participants: Participant[
             <th scope="col">이름</th>
             <th scope="col" className="num">질문</th>
             <th scope="col" className="num">답변</th>
-            <th scope="col" className="num">전환자 추리</th>
-            <th scope="col" className="num">정체 숨기기</th>
+            {voted && <th scope="col" className="num">전환자 추리</th>}
+            {voted && <th scope="col" className="num">정체 숨기기</th>}
             <th scope="col" className="num">합계</th>
           </tr>
         </thead>
@@ -94,16 +94,26 @@ export function ScoreTable({ participants, myUid }: { participants: Participant[
                 <th scope="row">{p.uid === myUid ? `${p.nickname} (나)` : p.nickname}</th>
                 <td className="num">{s.question}</td>
                 <td className="num">{s.answer}</td>
-                <td className="num">{s.guess}</td>
-                <td className="num">{s.hide || "-"}</td>
+                {voted && <td className="num">{s.guess}</td>}
+                {voted && <td className="num">{s.hide || "-"}</td>}
                 <td className="num total">{p.points ?? 0}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
-      <p className="muted small">질문·답변 1번에 1점 · 전환자를 맞히면 4점 · 전환자가 가장 많은 표를 받지 않으면 4점</p>
+      <p className="muted small">질문·답변 1번에 1점{voted && " · 전환자를 맞히면 4점 · 전환자가 가장 많은 표를 받지 않으면 4점"}</p>
     </section>
+  );
+}
+
+/** The teacher ended the game before the result: no identities, no votes, only the questions and answers. */
+export function EndedEarly({ participants, myUid }: { participants: Participant[]; myUid?: string }) {
+  return (
+    <div className="reveal" data-testid="ended-early">
+      <p>선생님이 게임을 중간에 마쳤어요. 정체와 투표 결과는 공개하지 않고, 질문과 답변 점수만 반영했어요.</p>
+      <ScoreTable participants={participants} myUid={myUid} voted={false} />
+    </div>
   );
 }
 

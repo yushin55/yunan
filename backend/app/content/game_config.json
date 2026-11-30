@@ -1,5 +1,5 @@
 {
-  "minStudents": 6,
+  "minStudents": 4,
   "maxStudents": 8,
   "switcherCounts": [1, 2],
   "defaultSwitcherCount": 1,

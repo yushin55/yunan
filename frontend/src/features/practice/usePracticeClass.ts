@@ -139,10 +139,9 @@ export function usePracticeClass() {
       const results: ClassResults = [];
       now.groups.forEach((g, index) => {
         const phase = current.current!.groups[index].state.snapshot.room.phase;
-        // As on the server: start only groups still waiting, end only groups that have their result.
+        // As on the server: start only groups still waiting.
         if (name === "start" && phase !== "lobby") return;
-        if (name === "end" && phase !== "reveal") return;
-        if ((name === "pause" || name === "resume") && (phase === "lobby" || phase === "reveal" || phase === "ended")) return;
+        if (name === "end" && phase === "ended") return;
         const result = run(index, name);
         results.push({ index, name: g.name, ok: result.ok, error: result.ok ? undefined : result.error });
       });

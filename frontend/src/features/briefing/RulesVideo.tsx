@@ -209,7 +209,7 @@ export default function RulesVideo({
           <div className="news-voices-bg">
             <Diagram id="welcome" />
           </div>
-          <EndCard title="규칙 영상이 끝났어요" note={locked ? "선생님이 역할 고르기를 시작할 때까지 기다려 주세요." : undefined} onReplay={locked ? undefined : player.restart} onNext={onNext} nextLabel={nextLabel} />
+          <EndCard title="규칙 영상이 끝났어요" note={locked ? "이제 역할을 골라요." : undefined} onReplay={locked ? undefined : player.restart} onNext={onNext} nextLabel={nextLabel} />
         </div>
       </div>
     );

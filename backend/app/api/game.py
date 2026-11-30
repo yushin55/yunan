@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 from app.api.dependencies import game_service
 from app.api.rooms import RoomId
 from app.core.auth import current_uid
-from app.models.requests import Empty, Extend, Intro, Kick, LineDelete, LineAdd, LineEdit, MicOn, Preferences, Review, Settings, Speaker, Speech, Sync, Vote
+from app.models.requests import Empty, Extend, Intro, Kick, LineAdd, LineDelete, LineEdit, MicOn, Preferences, Ready, Review, Settings, Speaker, Speech, Sync, Vote
 from app.services.game import GameService
 
 router = APIRouter(prefix="/api/rooms", tags=["game"])
@@ -27,7 +27,7 @@ for name, schema in [("settings", Settings), ("intro", Intro), ("kick", Kick), (
     register(name, schema, action(name))
 
 # Student actions.
-for name, schema in [("preferences", Preferences), ("confirm-role", Empty), ("read-event", Empty), ("end-turn", Sync), ("mic-on", MicOn), ("mic-off", Sync), ("vote", Vote), ("withdraw-line", LineDelete)]:
+for name, schema in [("ready", Ready), ("preferences", Preferences), ("confirm-role", Empty), ("read-event", Empty), ("end-turn", Sync), ("mic-on", MicOn), ("mic-off", Sync), ("vote", Vote), ("withdraw-line", LineDelete)]:
     register(name, schema, action(name))
 
 # The discussion record. Audio is transcribed and dropped; lines are checked before anyone sees them.

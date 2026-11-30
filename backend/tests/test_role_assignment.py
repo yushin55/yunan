@@ -119,19 +119,12 @@ def test_service_blocks_start_and_explains_when_candidates_are_short(game, monke
     assert all(p["roleId"] is None for p in state["privatePlayers"].values())
 
 
-def test_service_switcher_shortfall_with_real_algorithm(game):
+def test_a_start_goes_on_with_one_switcher_when_two_cannot_be_drawn(game):
     service, _ = game
-    rid, uids = open_room(service, count=6, switchers=2)
-    # With six students and five roles a shortfall cannot happen, so this room allows four.
-    state = service.repository.read(rid)
-    state["room"]["minStudents"] = 4
-    service.repository.states[rid] = state
-    for uid in uids[4:]:
-        service.action(rid, TEACHER, "kick", {"targetUid": uid})
+    rid, uids = open_room(service, count=4, switchers=2)
     # Four students, four different first preferences → only one candidate for two switchers.
     choose(service, rid, {uids[0]: (0, 1), uids[1]: (1, 2), uids[2]: (2, 3), uids[3]: (3, 0)})
-    with pytest.raises(HTTPException) as error:
-        service.action(rid, TEACHER, "start", {})
-    assert error.value.status_code == 409 and "1명으로" in error.value.detail
-    service.action(rid, TEACHER, "settings", {"switcherCount": 1})
     assert service.action(rid, TEACHER, "start", {})["room"]["phase"] == "role"
+    state = service.repository.read(rid)
+    assert state["room"]["settings"]["switcherCount"] == 1
+    assert sum(p["isSwitcher"] for p in state["privatePlayers"].values()) == 1

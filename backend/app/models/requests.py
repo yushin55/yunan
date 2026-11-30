@@ -168,5 +168,9 @@ class Sync(Input):
     phaseVersion: int | None = Field(default=None, ge=0)
 
 
+class Ready(Input):
+    ready: bool = True
+
+
 class Empty(Input):
     pass

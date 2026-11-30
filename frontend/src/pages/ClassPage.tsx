@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
-import type { ClassSnapshot, Participant } from "../types/game";
-import { ClassBoardLayout, GroupCardBody, GroupCardPending, rankStudents, type ClassResults } from "../features/class/ClassBoard";
+import type { ClassSnapshot } from "../types/game";
+import { ClassBoardLayout, GroupCardBody, GroupCardPending, rankStudents, type ClassGroups, type ClassResults } from "../features/class/ClassBoard";
 import { useRoom } from "../features/room/useRoom";
+import { usePhaseNotes } from "../features/teacher/PhaseMemo";
+import { gameKey } from "../features/teacher/teacherStorage";
+import { useSaveDebate } from "../features/teacher/useSaveDebate";
 
 /**
  * The teacher's screen for a class with several groups. Every group is its own game: its own clock,
@@ -16,7 +19,7 @@ export default function ClassPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<ClassResults | null>(null);
-  const [people, setPeople] = useState<Record<number, Participant[]>>({});
+  const [groups, setGroups] = useState<ClassGroups>({});
 
   useEffect(() => {
     let alive = true;
@@ -42,8 +45,8 @@ export default function ClassPage() {
     }
   };
 
-  const report = useCallback((index: number, list: Participant[]) => setPeople((cur) => (cur[index] === list ? cur : { ...cur, [index]: list })), []);
-  const everyone = useMemo(() => rankStudents(people), [people]);
+  const report = useCallback((index: number, group: ClassGroups[number]) => setGroups((cur) => (cur[index] === group ? cur : { ...cur, [index]: group })), []);
+  const everyone = useMemo(() => rankStudents(groups), [groups]);
 
   if (!data)
     return (
@@ -59,6 +62,7 @@ export default function ClassPage() {
       title={record.title}
       code={record.code}
       groupNames={record.groups.map((g) => g.name)}
+      rooms={Object.values(groups).map((g) => g.room)}
       everyone={everyone}
       busy={busy}
       error={error}
@@ -76,20 +80,21 @@ export default function ClassPage() {
       }
     >
       {record.groups.map((group) => (
-        <GroupCard key={group.roomId} roomId={group.roomId} name={group.name} index={group.index} onPeople={report} />
+        <GroupCard key={group.roomId} roomId={group.roomId} name={group.name} index={group.index} onGroup={report} />
       ))}
     </ClassBoardLayout>
   );
 }
 
 /** One group at a glance. It follows its own room, which also keeps that group's clock moving. */
-function GroupCard({ roomId, name, index, onPeople }: { roomId: string; name: string; index: number; onPeople: (index: number, people: Participant[]) => void }) {
+function GroupCard({ roomId, name, index, onGroup }: { roomId: string; name: string; index: number; onGroup: (index: number, group: ClassGroups[number]) => void }) {
   const live = useRoom(roomId);
   const { state, action, busy, offset, online, error } = live;
-  const participants = state?.participants;
+  const { notes } = usePhaseNotes(state ? gameKey(roomId, state.room.createdAt) : roomId);
+  useSaveDebate(state, notes);
   useEffect(() => {
-    if (participants) onPeople(index, participants);
-  }, [participants, index, onPeople]);
+    if (state) onGroup(index, state);
+  }, [state, index, onGroup]);
   if (!state) return <GroupCardPending name={name} message={live.status === "loading" ? "연결하는 중…" : live.error || "불러오지 못했어요."} />;
   return <GroupCardBody name={name} state={state} action={action} busy={busy} offset={offset} online={online} error={error} openTo={`/room/${roomId}`} />;
 }

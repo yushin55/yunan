@@ -151,9 +151,10 @@ def test_one_control_reaches_every_group_and_each_reports_for_itself(game):
     assert all(s["room"]["paused"] for s in rooms_of(service, record))
     classes(service).action(record["classId"], TEACHER, {"action": "resume"})
     assert not any(s["room"]["paused"] for s in rooms_of(service, record))
-    # Ending only works after the reveal: every group says why it could not.
+    # The teacher can end every group at any moment.
     body = classes(service).action(record["classId"], TEACHER, {"action": "end"})
-    assert not any(r["ok"] for r in body["results"]) and all("공개한 뒤" in r["error"] for r in body["results"])
+    assert all(r["ok"] for r in body["results"])
+    assert {s["room"]["phase"] for s in rooms_of(service, record)} == {"ended"}
 
 
 def test_a_group_that_cannot_start_does_not_hold_the_others_back(game):
@@ -161,10 +162,9 @@ def test_a_group_that_cannot_start_does_not_hold_the_others_back(game):
     record, code = open_class(service, groups=2)
     for i in range(6):
         classes(service).join(PUPILS[i], {"nickname": f"학생{i}", "code": code, "group": 0})
-    classes(service).join(PUPILS[6], {"nickname": "학생6", "code": code, "group": 1})
     ready(service, record)
     results = classes(service).action(record["classId"], TEACHER, {"action": "start"})["results"]
-    assert results[0]["ok"] and not results[1]["ok"] and "6~8명" in results[1]["error"]
+    assert results[0]["ok"] and not results[1]["ok"] and "들어온 학생이 없어요" in results[1]["error"]
 
 
 # ── Groups are independent: their own microphone and record ─────────────────

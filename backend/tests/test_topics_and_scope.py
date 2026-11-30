@@ -44,7 +44,7 @@ def test_public_topic_hides_event_cards_and_teacher_guide(client):
     api, _ = client
     body = api.get("/api/topics").json()
     assert len(body["topics"]) == 6
-    assert body["config"]["minStudents"] == 6 and body["config"]["maxStudents"] == 8
+    assert body["config"]["minStudents"] == 4 and body["config"]["maxStudents"] == 8
     for topic in body["topics"]:
         assert "events" not in topic and "teacherGuide" not in topic
     assert public_topic(load_topics()[0])["roles"][0].keys() == {"id", "name", "intro", "goal", "concerns"}

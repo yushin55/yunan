@@ -97,8 +97,30 @@ try {
   await expect(cards.nth(0).getByTestId('group-count')).toContainText('6/8명');
   await expect(cards.nth(1).getByTestId('group-count')).toContainText('6/8명');
 
-  console.log('one control moves both groups to role picking; everyone picks; every group starts');
-  await teacher.page.getByTestId('class-intro-roles').click();
+  console.log('every group is ready, the teacher plays both videos, then role picking opens by itself; every group starts');
+  await cards.nth(0).getByTestId('group-open').click();
+  await expect(teacher.page.getByTestId('group-name')).toHaveText('1모둠');
+  await expect(teacher.page.getByRole('tab')).toHaveCount(0); // The topic and the videos are the whole class's.
+  await shot(teacher, 'class-group-lobby');
+  await teacher.page.getByTestId('back-to-class').click();
+  await expect(teacher.page.getByTestId('class-intro-briefing')).toBeDisabled();
+  await expect(student.page.getByTestId('team-member')).toHaveCount(6);
+  await student.page.getByTestId('ready').click();
+  for (const o of others.slice(0, 5)) await post(o.token, `/api/rooms/${o.roomId}/ready`, {});
+  await expect(cards.nth(0).getByTestId('group-ready')).toHaveText('준비 완료');
+  await expect(teacher.page.getByTestId('class-ready')).toContainText('2모둠 (0/6)');
+  await shot(teacher, 'class-not-ready');
+  await shot(student, 'class-student-ready');
+  for (const o of others.slice(5)) await post(o.token, `/api/rooms/${o.roomId}/ready`, {});
+  await expect(teacher.page.getByTestId('class-ready')).toContainText('모든 모둠이 준비됐어요');
+  await shot(teacher, 'class-ready');
+  await teacher.page.getByTestId('class-intro-briefing').click();
+  await expect(student.page.getByTestId('briefing')).toBeVisible();
+  await teacher.page.getByTestId('class-intro-rules').click();
+  await expect(student.page.getByTestId('rules-video')).toBeVisible();
+  // From here on nothing is the teacher's: when the rules video ends, picking roles opens by itself.
+  await expect(teacher.page.locator('.class-board-controls button')).toHaveCount(1);
+  await expect(student.page.getByTestId('role-card').first()).toBeVisible({ timeout: 180000 });
   for (const [i, o] of others.entries()) await post(o.token, `/api/rooms/${o.roomId}/preferences`, { first: o.roles[i % 5], second: o.roles[(i + 1) % 5] });
   for (const i of [0, 1]) await student.page.getByTestId('role-card').nth(i).click();
   await student.page.getByTestId('wardrobe-submit').click();
@@ -138,6 +160,17 @@ try {
   await teacher.page.getByTestId('back-to-class').click();
   await teacher.page.waitForURL(/\/class\//);
   await expect(teacher.page.getByTestId('group-card')).toHaveCount(2);
+
+  console.log('ending from the class screen keeps every group that spoke, with its name, unopened');
+  await post(host, `/api/rooms/${roomId}/line-add`, { text: '왜 그렇게 생각하세요?', targetUid: (await post(host, `/api/rooms/${roomId}/sync`, {})).participants[0].uid, kind: 'question' });
+  await expect(teacher.page.getByTestId('class-question').first()).toHaveText('1');
+  teacher.page.on('dialog', (d) => d.accept());
+  await teacher.page.getByTestId('class-end').click();
+  for (const i of [0, 1]) await expect(cards.nth(i)).toHaveAttribute('data-phase', 'ended');
+  await shot(teacher, 'class-ended');
+  await teacher.page.goto(`${origin}/teacher/history`);
+  await expect(teacher.page.getByTestId('history-card').first().getByTestId('history-group')).toHaveText('1모둠');
+  await shot(teacher, 'class-history');
 
   if (pageErrors.length) throw new Error(`page errors:\n${pageErrors.join('\n')}`);
   console.log('ok');

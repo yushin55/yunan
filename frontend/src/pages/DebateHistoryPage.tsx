@@ -46,7 +46,7 @@ export default function DebateHistoryPage() {
       </Link>
       <span className="eyebrow">선생님 · 진행된 토론</span>
       <h1>지난 토론의 결과를 다시 볼 수 있어요</h1>
-      <p className="muted">로그인한 선생님의 토론 기록만 보여요. 결과와 메모, 수정한 평가는 내 계정에 저장되어 다른 기기에서도 볼 수 있어요. 최근 30개를 표시해요.</p>
+      <p className="muted">로그인한 선생님의 토론 기록만 보여요. 결과와 메모, 수정한 평가는 내 계정에 저장되어 다른 기기에서도 볼 수 있어요. 최근 120개를 표시해요.</p>
 
       {list.length > 0 && (
         <div className="history-tools">
@@ -125,6 +125,7 @@ function DebateCard({ debate: d, onDelete }: { debate: PastDebate; onDelete: () 
       <Link to={`/teacher/history/${encodeURIComponent(d.key)}`} className="history-card-link">
         <div className="history-card-top">
           <span className="history-time">{fmtTime(d.endedAt)}</span>
+          {d.group && <span className="group-chip" data-testid="history-group">{d.group.name}</span>}
           {d.practice && (
             <span className="practice-tag">
               <Bot size={13} aria-hidden /> 연습
