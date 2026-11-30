@@ -57,6 +57,7 @@ export default function DiscussionRecord({
               emptyText="학생이 마이크를 켜고 말하면 여기에 글로 기록돼요."
               disabled={busy}
               onEdit={(lineId, text) => void action("line-edit", { lineId, text })}
+              onAsked={(lineId, asked) => void action("line-asked", { lineId, asked })}
               onDelete={(lineId) => void action("line-delete", { lineId })}
               questionsNow={room.phase === "event" || room.phase === "deduce" || room.turn?.stage === "qa"}
             />

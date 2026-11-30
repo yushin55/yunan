@@ -16,7 +16,7 @@ export function StudentLines({ lines }: { lines: TranscriptLine[] }) {
           <span className="muted small">
             {PHASE_SHORT[l.phase]}
             {l.kind !== "statement" && ` · ${KIND_LABEL[l.kind]}`}
-            {l.asked === false && " (질문 아님)"}
+            {l.asked === false && " (점수 없음)"}
           </span>
           <p>{l.text}</p>
         </li>

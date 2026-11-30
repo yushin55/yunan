@@ -17,7 +17,7 @@ from app.services.scoring import recount_points
 
 logger = logging.getLogger(__name__)
 
-HOST_ACTIONS = {"settings", "intro", "kick", "start", "pause", "resume", "next", "skip-phase", "speaker", "extend", "end", "review", "line-edit", "line-delete", "open-questions"}
+HOST_ACTIONS = {"settings", "intro", "kick", "start", "pause", "resume", "next", "skip-phase", "speaker", "extend", "end", "review", "line-edit", "line-delete", "line-asked", "open-questions"}
 STUDENT_ACTIONS = {"ready", "preferences", "confirm-role", "read-event", "end-turn", "mic-on", "mic-off", "vote", "withdraw-line", "add-time"}
 MAX_LINES = 300
 MAX_LOG = 100
@@ -273,7 +273,7 @@ class GameService:
     def _post_line(self, room_id, uid, text, version, source, clip=None, new_turn=None):
         # The teacher is the one who reviews: their own typing gets only the quick local word check,
         # so it is never stuck waiting on (or held back by) the AI.
-        verdict = (rule_check(text) or Verdict("ok", "teacher")) if source == "typed" else self.moderator.review(text)
+        verdict = (rule_check(text) or Verdict("ok", "teacher")) if source == "typed" else self.moderator.review(text, self._asked_about(room_id, version))
         if source == "self":
             source = "typed"  # Written, not heard; the AI check above still ran, as for speech.
         outcome = {}
@@ -287,9 +287,7 @@ class GameService:
             state["seq"] += 1
             entry = {"id": f"m{state['seq']}", "uid": turn["uid"], "phase": turn["phase"], "kind": turn["kind"], "turn": at, "clip": clip, "text": text, "source": source, "at": now}
             if turn["kind"] == "question":
-                # The button says question; only words that really ask something earn the point.
-                # What the teacher writes down as a question is one.
-                entry["asked"] = True if verdict.source == "teacher" else verdict.question if verdict.question is not None else looks_like_question(text)
+                self._judge_question(state, entry, verdict)
             if verdict.status == "ok":
                 self._publish(state, entry)
                 outcome["speech"] = "published"
@@ -303,6 +301,44 @@ class GameService:
         if outcome["speech"] == "published" and outcome.get("late_statement"):
             state = self._refresh_summary(room_id, state, quiet=True)  # Words that arrived after the turn ended.
         return {**snapshot(state, uid), **outcome}
+
+    def _asked_about(self, room_id, version):
+        """What the AI needs to tell whether a question belongs to the game, or None when these words were
+        not said as a question. No names, no switcher: only the topic, the event and what was asked."""
+        state = self.repository.read(room_id)
+        turn = state.get("turnLog", {}).get(str(version))
+        if not turn or turn["kind"] != "question":
+            return None
+        event = state["host"].get("event") if turn["phase"] != "statement" else None
+        lines = state["rounds"].get("transcript", [])
+        earlier = {}
+        for line in lines:
+            if line["kind"] == "question" and line["turn"] != version:
+                earlier[line["turn"]] = f"{earlier.get(line['turn'], '')} {line['text']}".strip()
+        return {
+            "주제": state["room"]["topic"]["title"],
+            "역할": [r["name"] for r in state["room"]["topic"]["roles"]],
+            "사건": f"{event['title']}: {event['description']}" if event else "아직 없음",
+            "직전 질문": [text[:200] for text in list(earlier.values())[-2:]],
+            "같은 차례에 앞서 한 말": " ".join(l["text"] for l in lines if l["turn"] == version)[:400],
+        }
+
+    @staticmethod
+    def _judge_question(state, entry, verdict):
+        """The button says question; only words that really ask something about the game earn the point.
+        They stay on the record either way. What the teacher wrote down or decided stands."""
+        decided = next((l for l in state["rounds"].get("transcript", []) if l["turn"] == entry["turn"] and l.get("askedBy") == "teacher"), None)
+        if decided:
+            entry.update(asked=decided["asked"], askedBy="teacher")
+        elif verdict.source == "teacher":
+            entry["asked"] = True
+        else:
+            question = verdict.question if verdict.question is not None else looks_like_question(entry["text"])
+            entry["asked"] = question and verdict.relevant is not False
+            if not entry["asked"]:
+                entry["askedWhy"] = "off_topic" if question else "not_question"
+        if verdict.gist:
+            entry["gist"] = verdict.gist
 
     def summarize(self, room_id, uid):
         state = self.repository.read(room_id)
@@ -566,7 +602,7 @@ class GameService:
             raise HTTPException(409, "이미 처리한 발언이에요.")
         if data["decision"] == "approve":
             entry["status"] = "approved"
-            self._publish(state, {k: entry[k] for k in ("id", "uid", "phase", "kind", "turn", "clip", "text", "source", "at", "asked") if k in entry}, via_teacher=True)
+            self._publish(state, {k: entry[k] for k in ("id", "uid", "phase", "kind", "turn", "clip", "text", "source", "at", "asked", "askedWhy", "askedBy", "gist") if k in entry}, via_teacher=True)
         else:
             entry["status"] = "returned"
         entry["reviewedAt"] = now
@@ -576,10 +612,24 @@ class GameService:
         line = self._line(state, data["lineId"])
         line["text"] = data["text"].strip()
         line["editedAt"] = now
-        if line.get("asked") is False and looks_like_question(line["text"]):
+        line.pop("gist", None)  # It summed up the words before the correction.
+        if line.get("askedWhy", "not_question") == "not_question" and line.get("asked") is False and line.get("askedBy") != "teacher" and looks_like_question(line["text"]):
             line["asked"] = True  # Corrected into a question: it earns its point after all.
+            line.pop("askedWhy", None)
             recount_points(state)
         state["transcriptRev"] = state.get("transcriptRev", 0) + 1
+
+    def _host_line_asked(self, state, data, now):
+        """The teacher overrules the check: this turn was (or was not) a question that earns its point."""
+        line = self._line(state, data["lineId"])
+        if line["kind"] != "question":
+            raise HTTPException(409, "질문에만 할 수 있어요.")
+        for other in state["rounds"]["transcript"]:
+            if other["turn"] == line["turn"]:
+                other.update(asked=data["asked"], askedBy="teacher")
+                other.pop("askedWhy", None)
+        state["transcriptRev"] = state.get("transcriptRev", 0) + 1
+        recount_points(state)
 
     def _host_line_delete(self, state, data, now):
         line = self._line(state, data["lineId"])

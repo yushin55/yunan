@@ -134,6 +134,10 @@ details.panel[open] > summary::after { content: "\2212"; }
   .line-tools .icon-button { width: 26px; height: 26px; border-radius: 7px; }
   .transcript-line:hover .line-tools, .line-tools:focus-within { opacity: 1; }
 }
+.turn-asked { margin-left: auto; display: inline-flex; align-items: baseline; gap: 8px; font-size: 0.85rem; }
+.question-full { padding: 0 12px 6px; font-size: 0.88rem; }
+.question-full summary { padding: 0; color: var(--muted); cursor: pointer; font-size: 0.82rem; }
+.question-full p { margin: 4px 0 0; }
 .line-edit { display: flex; align-items: flex-start; gap: 4px; margin-top: 4px; }
 .line-edit textarea { flex: 1; min-width: 0; resize: vertical; }
 .line-input { display: flex; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }

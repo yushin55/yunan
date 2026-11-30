@@ -45,8 +45,9 @@ async function teacherRunsIntro(teacher, students) {
     await expect(student.page.getByTestId('team-member')).toHaveCount(students.length);
     await student.page.getByTestId('ready').click();
   }
-  await teacher.page.getByRole('tab', { name: /시작 전 영상/ }).click(); // The videos have their own section.
-  await teacher.page.getByTestId('intro-next').click(); // Briefing: every screen starts playing.
+  await expect(teacher.page.getByText('모두 준비됐어요')).toBeVisible();
+  await teacher.page.getByTestId('start-game').click(); // Opens the videos' section and starts the briefing on every screen.
+  await expect(teacher.page.getByTestId('start-game')).toBeDisabled(); // From here it starts once everyone has picked.
   for (const student of students) {
     await expect(student.page.getByTestId('briefing-headline')).toBeVisible({ timeout: 10000 });
     await expect(student.page.getByTestId('video-skip')).toHaveCount(0);
@@ -102,7 +103,7 @@ try {
     students.push(student);
   }
   await expect(teacher.page.getByTestId('participant-row')).toHaveCount(6);
-  await expect(teacher.page.getByTestId('start-game')).toBeDisabled();
+  await expect(teacher.page.getByTestId('start-game')).toBeEnabled(); // Four or more are here.
 
   step('the teacher plays the videos for everyone, then students pick two preferred roles');
   await teacherRunsIntro(teacher, students);
@@ -117,7 +118,7 @@ try {
   const board = teacher.page.locator('.participation');
   await expect(board.getByText('역할 고름', { exact: true })).toHaveCount(5);
   await expect(board.getByText('고르는 중', { exact: true })).toHaveCount(1);
-  await expect(board).not.toContainText(/순위|정보 교과 교사|학부모/);
+  await expect(board).not.toContainText(/순위|교육 앱 개발자|학부모/);
   await shot(teacher, 'teacher-lobby');
 
   step('the last student picks; the game starts by itself; each student sees only their own secret role');
@@ -133,7 +134,7 @@ try {
   expect(switchers).toHaveLength(1);
   const switcher = switchers[0];
   expect(students.indexOf(switcher)).toBeLessThan(3); // Drawn from the most chosen first preference.
-  const roleNames = ['학생', '교사', '학부모', '정보 교과 교사'];
+  const roleNames = ['학생', '교사', '학부모', '교육 앱 개발자'];
   const prefNames = picks[students.indexOf(switcher)].map((i) => roleNames[i]);
   expect(prefNames).not.toContain(switcher.roleName); // Switcher got a role outside both preferences.
   for (const [i, student] of students.entries()) {

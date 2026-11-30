@@ -507,6 +507,12 @@ export function act(state: PracticeState, name: string, body: Record<string, unk
     addLine(s, version, String(body.text ?? "").trim(), "typed", now);
     return { state: s };
   }
+  if (name === "line-asked") {
+    const line = s.snapshot.rounds.transcript.find((l) => l.id === body.lineId);
+    for (const l of s.snapshot.rounds.transcript) if (line && l.turn === line.turn) Object.assign(l, { asked: Boolean(body.asked), askedBy: "teacher" });
+    recountPoints(s);
+    return { state: s };
+  }
   if (name === "line-edit" || name === "line-delete") {
     const lines = s.snapshot.rounds.transcript;
     const line = lines.find((l) => l.id === body.lineId);

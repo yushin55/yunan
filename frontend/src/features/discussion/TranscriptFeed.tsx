@@ -20,6 +20,7 @@ export default function TranscriptFeed({
   disabled,
   onEdit,
   onDelete,
+  onAsked,
   questionsNow = false,
 }: {
   /** Questions and answers are going on now: their record is the one shown first. */
@@ -34,6 +35,8 @@ export default function TranscriptFeed({
   disabled?: boolean;
   onEdit?: (lineId: string, text: string) => void;
   onDelete?: (lineId: string) => void;
+  /** The teacher overrules whether this turn's words were a question that earns its point. */
+  onAsked?: (lineId: string, asked: boolean) => void;
 }) {
   const feed = useRef<HTMLDivElement>(null);
   // One record at a time: the statements, or every question and answer (after the statements and about the event).
@@ -71,6 +74,7 @@ export default function TranscriptFeed({
                 {turn.kind !== "statement" && <span className="turn-kind">{KIND_LABEL[turn.kind]}</span>}
                 {speaker?.roleId && <span className="turn-role">{roleName(topic, speaker.roleId)}</span>}
                 {live && <span className="turn-live">말하는 중</span>}
+                {turn.kind === "question" && <Asked lines={turn.lines} disabled={disabled} onAsked={onAsked} />}
               </header>
               {turn.lines.map((line) => (
                 <Line key={line.id} line={line} disabled={disabled} onEdit={onEdit} onDelete={onDelete} />
@@ -80,6 +84,22 @@ export default function TranscriptFeed({
         })}
       </div>
     </>
+  );
+}
+
+/** Whether this question earned its point, and why not; the teacher can overrule it. */
+function Asked({ lines, disabled, onAsked }: { lines: TranscriptLine[]; disabled?: boolean; onAsked?: (lineId: string, asked: boolean) => void }) {
+  const asked = lines.some((l) => l.asked !== false);
+  const why = lines.some((l) => l.askedWhy === "off_topic") ? "주제와 무관" : lines.some((l) => l.askedBy === "teacher") ? "선생님이 취소" : "질문 아님";
+  return (
+    <span className="turn-asked" data-testid="turn-asked">
+      {!asked && <em className="not-asked">{why} · 점수 없음</em>}
+      {onAsked && (
+        <button type="button" className="text-button" data-testid="asked-toggle" disabled={disabled} onClick={() => onAsked(lines[0].id, !asked)}>
+          {asked ? "질문 취소" : "질문 인정"}
+        </button>
+      )}
+    </span>
   );
 }
 
@@ -123,7 +143,6 @@ function Line({ line, disabled, onEdit, onDelete }: { line: TranscriptLine; disa
     <div className="transcript-line" data-testid="transcript-line">
       <p>
         {line.text}
-        {line.asked === false && <em className="not-asked"> 질문 아님 · 점수 없음</em>}
         {onEdit && onDelete && (
           <span className="line-tools">
             <button className="icon-button" aria-label="이 발언 고치기" title="고치기" data-testid="line-edit" disabled={disabled} onClick={() => setDraft(line.text)}>

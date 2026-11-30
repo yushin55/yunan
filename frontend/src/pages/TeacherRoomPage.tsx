@@ -99,9 +99,25 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
   // Worth knowing before starting. Only a student still picking stops the start: the roles are the game.
   const cautions = [
     count < room.minStudents && `학생이 ${room.minStudents}명보다 적어요 (지금 ${count}명)`,
-    waiting > 0 && (room.intro?.step === "waiting" ? "학생들이 준비하고 있어요" : `${waiting}명이 아직 선호 역할을 고르는 중이에요`),
+    waiting > 0 && `${waiting}명이 아직 선호 역할을 고르는 중이에요`,
   ].filter(Boolean) as string[];
+  const step = room.intro?.step;
+  // A room of its own, nobody watching yet: "게임 시작" opens the videos and starts the first one. (A class
+  // starts them for every group from its own screen.) After them the game starts once everyone has picked.
+  const toVideos = !room.group && step === "waiting";
+  const unready = participants.filter((p) => !p.ready).length;
+  const notice = toVideos
+    ? [count < room.minStudents ? `${room.minStudents}명부터 시작할 수 있어요 (지금 ${count}명)` : unready ? `${unready}명이 아직 준비를 누르지 않았어요` : "모두 준비됐어요. 게임 시작을 누르면 영상이 나와요"]
+    : step === "waiting" ? ["학생들이 준비하고 있어요"]
+    : step === "briefing" ? ["이슈 브리핑을 함께 보고 있어요"]
+    : cautions;
   const start = () => {
+    if (toVideos) {
+      if (unready && !confirm(`${unready}명이 아직 준비를 누르지 않았어요. 그래도 영상을 시작할까요?`)) return;
+      setLobbyView("intro");
+      stepIntro("briefing");
+      return;
+    }
     if (!cautions.length || confirm(`${cautions.join("\n")}\n\n그래도 지금 시작할까요?`)) void action("start");
   };
   const end = () => {
@@ -219,9 +235,9 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
           </span>
         </header>
 
-        <RunBar room={room} offset={offset} hideTimer={Boolean(turn)} notice={phase === "lobby" ? cautions : undefined}>
+        <RunBar room={room} offset={offset} hideTimer={Boolean(turn)} notice={phase === "lobby" ? notice : undefined}>
           {phase === "lobby" ? (
-            <button className="button primary" data-testid="start-game" disabled={busy || count === 0 || waiting > 0} onClick={start}>
+            <button className="button primary" data-testid="start-game" disabled={busy || (toVideos ? count < room.minStudents : count === 0 || waiting > 0)} onClick={start}>
               게임 시작
             </button>
           ) : (

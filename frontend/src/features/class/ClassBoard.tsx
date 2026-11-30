@@ -140,7 +140,7 @@ export function ClassBoardLayout({
 
       <section className="panel class-board-points" data-testid="class-points">
         <h2>학생별 발언과 점수</h2>
-        <p className="muted small">이름을 누르면 그 학생이 한 말이 보여요. 질문·답변 1번에 1점(질문하기로 말해도 질문이 아니면 0점), 결과 공개 때 전환자를 맞히면 4점, 전환자가 가장 많은 표를 받지 않으면 4점이에요.</p>
+        <p className="muted small">이름을 누르면 그 학생이 한 말이 보여요. 질문·답변 1번에 1점(질문이 아니거나 주제와 무관한 질문은 0점), 결과 공개 때 전환자를 맞히면 4점, 전환자가 가장 많은 표를 받지 않으면 4점이에요.</p>
         {total === 0 ? (
           <p className="muted empty">아직 들어온 학생이 없어요.</p>
         ) : (

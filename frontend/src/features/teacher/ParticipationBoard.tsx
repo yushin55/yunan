@@ -232,7 +232,7 @@ export function ParticipationGrid({ room, participants, rounds, serverNow, speak
   const order = ["role", "statement", "event", "deduce", "vote", "reveal", "ended"];
   const reached = (phase: string) => order.indexOf(room.phase) >= order.indexOf(phase);
   // Quiet students stand out once there has been a chance to talk.
-  const quiet = reached("event") ? people.filter((x) => x.statement + x.question + x.answer + x.opinion === 0) : [];
+  const quiet = reached("event") ? people.filter((x) => !rounds.transcript.some((l) => l.uid === x.p.uid)) : [];
   const showOpinion = reached("deduce");
   const showVote = reached("vote");
   const sum = (key: "statement" | "question" | "answer" | "opinion") => people.filter((x) => x[key] > 0).length;

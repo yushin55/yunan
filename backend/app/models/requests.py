@@ -136,6 +136,11 @@ class LineEdit(Input):
     text: str = Field(min_length=1, max_length=400)
 
 
+class LineAsked(Input):
+    lineId: ShortId
+    asked: bool
+
+
 class LineDelete(Input):
     lineId: ShortId
 

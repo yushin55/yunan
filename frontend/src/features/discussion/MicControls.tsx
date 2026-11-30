@@ -246,7 +246,7 @@ export default function MicControls({ room, me, api, engine, allowTyping }: { ro
               <li key={line.id}>
                 <span>
                   {line.text}
-                  {line.asked === false && <em className="not-asked"> 질문이 아니라서 점수가 오르지 않았어요</em>}
+                  {line.asked === false && <em className="not-asked"> {line.askedWhy === "off_topic" ? "주제와 관련된 질문이면 점수가 올라요" : "질문으로 말하면 점수가 올라요"}</em>}
                 </span>
                 <button className="text-button" data-testid="line-withdraw" disabled={busy} onClick={() => void action("withdraw-line", { lineId: line.id })}>
                   내 말이 아니에요

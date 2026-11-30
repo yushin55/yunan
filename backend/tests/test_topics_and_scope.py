@@ -48,6 +48,7 @@ def test_public_topic_hides_event_cards_and_teacher_guide(client):
     for topic in body["topics"]:
         # Student, teacher and parent in every topic, and one role of the topic's own.
         assert [r["name"] for r in topic["roles"]][:3] == ["학생", "교사", "학부모"] and len(topic["roles"]) == 4
+        assert not any(word in topic["roles"][3]["name"] for word in ("학생", "교사", "학부모"))  # Never another of the same three.
         assert "events" not in topic and "teacherGuide" not in topic
     assert public_topic(load_topics()[0])["roles"][0].keys() == {"id", "name", "intro", "goal", "concerns"}
 

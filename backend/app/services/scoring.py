@@ -1,4 +1,4 @@
-"""Points: one for each question (words that really ask something, not just the button) and each answer
+"""Points: one for each question (words that really ask something about the game, not just the button) and each answer
 that reaches the shared record, then, at the reveal,
 points for the reasoning. Everyone who named a switcher gets `guess` points for each switcher they
 named; a switcher who did not get the most votes gets `hide` points. Points are public table

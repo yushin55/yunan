@@ -169,8 +169,13 @@ export interface TranscriptLine {
   at: number;
   viaTeacher?: boolean;
   editedAt?: number;
-  /** Question lines: whether the words really ask something. Only then do they earn the point. */
+  /** Question lines: whether the words really ask something about the game. Only then do they earn the point. */
   asked?: boolean;
+  askedWhy?: "not_question" | "off_topic";
+  /** The teacher decided, not the check. */
+  askedBy?: "teacher";
+  /** The AI's one-line summary of the question. */
+  gist?: string;
 }
 
 export interface DiscussionSummary {
