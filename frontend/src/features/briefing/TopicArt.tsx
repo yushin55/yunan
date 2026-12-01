@@ -1,7 +1,8 @@
 import { memo } from "react";
 
 // Illustrated "footage" for the issue briefing: one animated scene per topic, drawn in SVG
-// so it ships with the game (no stock photos, no real people or places).
+// so it ships with the game (no stock photos or real people; the Seorak topic shows its real
+// mountain only as a schematic drawing).
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
@@ -325,13 +326,184 @@ function NightBus() {
   );
 }
 
-const SCENES: Record<string, () => React.ReactElement> = {
+/** A Korean goral (산양), standing on (0, 0) and facing left. */
+function Goral() {
+  const coat = "#6a5a4c";
+  return (
+    <g>
+      {[-58, -32, 22, 46].map((x) => (
+        <rect key={x} x={x} y="-44" width="14" height="64" rx="5" fill="#4a3d33" />
+      ))}
+      <ellipse cx="0" cy="-64" rx="80" ry="40" fill={coat} />
+      <ellipse cx="76" cy="-84" rx="10" ry="16" fill={coat} />
+      <path d="M-46 -84 L-80 -140 L-50 -154 L-22 -88 Z" fill={coat} />
+      <ellipse cx="-86" cy="-150" rx="32" ry="20" fill={coat} transform="rotate(-18 -86 -150)" />
+      <ellipse cx="-112" cy="-140" rx="14" ry="11" fill="#8b7a6a" />
+      <ellipse cx="-58" cy="-114" rx="8" ry="20" fill="#d9d0c0" transform="rotate(-31 -58 -114)" />
+      <path d="M-76 -166 q6 -30 30 -34 M-90 -168 q2 -28 22 -36" stroke="#2b2420" strokeWidth="7" fill="none" strokeLinecap="round" />
+      <ellipse cx="-60" cy="-160" rx="13" ry="6" fill={coat} transform="rotate(-28 -60 -160)" />
+      <circle cx="-94" cy="-154" r="4" fill="#111" />
+    </g>
+  );
+}
+
+function Pine({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <rect x="-6" y="-12" width="12" height="24" fill="#3a2d24" />
+      <polygon points="0,-120 46,-34 -46,-34" fill="#2f6b44" />
+      <polygon points="0,-84 56,-4 -56,-4" fill="#265a39" />
+    </g>
+  );
+}
+
+// The planned cable car: from the lower station in 오색 up to 끝청 (see the art-gondola keyframes).
+const CABLE = { x1: 240, y1: 690, x2: 1350, y2: 262 };
+
+/**
+ * Seorak-san with the planned cable-car route. The second footage cut (shot 2, also the studio
+ * wall) lays the two sides of the issue over it: local shops and access for people with limited
+ * mobility, against the goral and the forest.
+ */
+function Seorak({ shot = 0 }: { shot?: number }) {
+  const pylons = [1 / 3, 2 / 3].map((t) => ({ x: CABLE.x1 + (CABLE.x2 - CABLE.x1) * t, y: CABLE.y1 + (CABLE.y2 - CABLE.y1) * t }));
+  return (
+    <>
+      <rect width="1600" height="900" fill="url(#sk-sky)" />
+      <circle cx="1120" cy="170" r="80" fill="#ffe2a8" opacity="0.75" />
+      <g className="art-cloud">
+        <ellipse cx="300" cy="150" rx="120" ry="30" fill="#fff" opacity="0.55" />
+        <ellipse cx="380" cy="130" rx="80" ry="28" fill="#fff" opacity="0.55" />
+        <ellipse cx="900" cy="110" rx="140" ry="26" fill="#fff" opacity="0.4" />
+      </g>
+      {/* Granite ridges, far to near. */}
+      <polygon points="0,420 120,330 190,370 300,230 360,290 430,180 520,300 600,250 700,330 780,210 860,280 940,150 1010,240 1100,170 1180,260 1260,190 1360,230 1440,140 1520,240 1600,200 1600,900 0,900" fill="#6f81a0" />
+      <polygon points="0,560 150,470 260,520 380,430 500,470 640,380 760,420 880,330 1000,360 1120,290 1240,300 1350,262 1460,300 1600,280 1600,900 0,900" fill="#4b6b70" />
+      <polygon points="0,700 200,690 400,640 600,600 800,560 1000,540 1200,580 1400,620 1600,600 1600,900 0,900" fill="#2f5a3f" />
+      {[
+        [470, 650, 0.8], [700, 610, 0.9], [820, 590, 0.7], [1080, 570, 0.8], [1180, 600, 1], [1500, 640, 0.9], [560, 720, 1.1], [900, 700, 1.2],
+      ].map(([x, y, s]) => (
+        <Pine key={`${x}-${y}`} x={x} y={y} s={s} />
+      ))}
+      {/* 오색 village: small shops with striped awnings, and the road. */}
+      <rect y="830" width="1600" height="70" fill="#3b4250" />
+      {[0, 1, 2, 3, 4].map((i) => (
+        <rect key={i} x={60 + i * 300} y="862" width="140" height="8" rx="4" fill="#e6b85c" opacity="0.8" />
+      ))}
+      {[30, 330, 470].map((x, i) => (
+        <g key={x} transform={`translate(${x} 730)`}>
+          <rect width="120" height="100" fill={["#e9dcc3", "#d9c7a6", "#efe4cf"][i]} />
+          <rect x="44" y="50" width="32" height="50" fill="#5a4232" />
+          {[0, 1, 2, 3].map((k) => (
+            <rect key={k} x={k * 30} y="-6" width="30" height="26" fill={k % 2 ? "#f6efe0" : "#e2503c"} />
+          ))}
+        </g>
+      ))}
+      {/* Lower and upper stations, pylons, and the route with gondolas going up and down. */}
+      <g>
+        <rect x="170" y="690" width="140" height="140" fill="#d9dfe6" />
+        <polygon points="160,694 320,694 300,664 180,664" fill="#7b8596" />
+        <rect x="200" y="740" width="80" height="50" fill="#8fb3d9" />
+        <rect x="1300" y="252" width="100" height="44" fill="#d9dfe6" />
+        <polygon points="1292,256 1408,256 1392,234 1308,234" fill="#7b8596" />
+      </g>
+      {pylons.map(({ x, y }) => (
+        <g key={x}>
+          <polygon points={`${x - 8},${y} ${x + 8},${y} ${x + 26},${y + 140} ${x - 26},${y + 140}`} fill="#9aa4b6" />
+          <rect x={x - 30} y={y - 6} width="60" height="10" rx="3" fill="#7b8596" />
+        </g>
+      ))}
+      <line {...CABLE} stroke="#1b2230" strokeWidth="5" />
+      <line {...CABLE} className="art-route" stroke="#ffd36b" strokeWidth="4" strokeDasharray="22 14" opacity="0.85" />
+      {["", " down"].map((dir) => (
+        <g key={dir} transform={`translate(${CABLE.x1} ${CABLE.y1})`}>
+          <g className={`art-gondola${dir}`}>
+            <line x1="0" y1="0" x2="0" y2="26" stroke="#1b2230" strokeWidth="5" />
+            <rect x="-28" y="24" width="56" height="46" rx="10" fill="#e2503c" />
+            <rect x="-20" y="32" width="40" height="18" rx="4" fill="#cfe3f5" />
+          </g>
+        </g>
+      ))}
+      {[
+        [CABLE.x1, CABLE.y1 - 80, "오색"],
+        [CABLE.x2, CABLE.y2 - 80, "끝청"],
+      ].map(([x, y, label]) => (
+        <g key={label} transform={`translate(${x} ${y})`}>
+          <rect x="-64" y="-30" width="128" height="56" rx="14" fill="#1b2335" opacity="0.85" />
+          <text x="0" y="12" textAnchor="middle" fill="#fff" fontSize="34" fontWeight="800">
+            {label}
+          </text>
+        </g>
+      ))}
+      {/* A goral on a rock ledge, watching the route. */}
+      <polygon points="1170,900 1220,610 1320,570 1460,600 1560,680 1600,900" fill="#77808e" />
+      <polygon points="1220,610 1320,570 1460,600 1430,622 1290,610" fill="#9aa3b0" />
+      <g transform="translate(1365 602) scale(0.9)">
+        <Goral />
+      </g>
+      {shot % 3 === 2 && <Sides />}
+      <defs>
+        <linearGradient id="sk-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#2f5f8f" />
+          <stop offset="1" stopColor="#f2c98a" />
+        </linearGradient>
+      </defs>
+    </>
+  );
+}
+
+/** "지역 발전" against "자연 보전", drawn over the dimmed mountain. Labels sit high, clear of the captions. */
+function Sides() {
+  return (
+    <g>
+      <rect width="1600" height="900" fill="#0b1220" opacity="0.5" />
+      <g transform="translate(170 230)">
+        <rect width="540" height="380" rx="36" fill="#e58a3a" />
+        <text x="270" y="92" textAnchor="middle" fill="#fff" fontSize="60" fontWeight="900">
+          지역 발전
+        </text>
+        {/* A shop front and the accessibility sign. */}
+        <g transform="translate(60 130)">
+          <rect y="40" width="180" height="150" fill="#f6efe0" />
+          {[0, 1, 2, 3, 4, 5].map((k) => (
+            <rect key={k} x={k * 30} width="30" height="46" fill={k % 2 ? "#f6efe0" : "#c4473a"} />
+          ))}
+          <rect x="66" y="110" width="48" height="80" fill="#5a4232" />
+        </g>
+        <g transform="translate(320 136)" stroke="#fff" strokeWidth="16" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <circle cx="70" cy="18" r="18" fill="#fff" stroke="none" />
+          <path d="M66 50 L62 112 L118 112 L138 162" />
+          <path d="M64 78 L110 78" />
+          <path d="M44 96 A54 54 0 1 0 122 162" strokeWidth="12" />
+        </g>
+      </g>
+      <g transform="translate(890 230)">
+        <rect width="540" height="380" rx="36" fill="#3aa36b" />
+        <text x="270" y="92" textAnchor="middle" fill="#fff" fontSize="60" fontWeight="900">
+          자연 보전
+        </text>
+        <g transform="translate(230 340)">
+          <Goral />
+        </g>
+        <Pine x={420} y={330} s={1.2} />
+        <Pine x={485} y={340} s={0.85} />
+      </g>
+      <circle cx="800" cy="420" r="74" fill="#f6efe0" />
+      <text x="800" y="445" textAnchor="middle" fill="#1b2335" fontSize="64" fontWeight="900">
+        VS
+      </text>
+    </g>
+  );
+}
+
+const SCENES: Record<string, (props: { shot: number }) => React.ReactElement> = {
   smartphone_class: Classroom,
   ai_homework: Homework,
   school_cctv: Hallway,
   uniform_choice: Wardrobe,
   lunch_waste: Cafeteria,
   youth_transit: NightBus,
+  seorak_cablecar: Seorak,
 };
 
 /** Full-bleed topic footage; `shot` picks a different slow camera move for each cut. */
@@ -340,7 +512,7 @@ function TopicArt({ topicId, shot = 0 }: { topicId?: string; shot?: number }) {
   return (
     <div className={`art-wrap shot-${shot % 3}`} aria-hidden>
       <svg className="art" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
-        <Scene />
+        <Scene shot={shot} />
       </svg>
     </div>
   );

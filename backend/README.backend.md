@@ -15,7 +15,7 @@ FastAPI + Firebase Admin SDK + Firestore. Vercel 서버리스 함수로 동작�
 
 | 메서드·경로 | 누가 | 설명 |
 | --- | --- | --- |
-| `GET /api/topics` | 누구나 | 주제 6개(사건 카드·교사 안내 제외)와 게임 설정 |
+| `GET /api/topics` | 누구나 | 주제 7개(사건 카드·교사 안내 제외)와 게임 설정 |
 | `POST /api/rooms` | 교사 | `{topicId}` 또는 `{randomTopic: true}`, 선택 `switcherCount`, `phaseSeconds`, `micSeconds` |
 | `POST /api/rooms/join` | 학생 | `{nickname, code}` — 대기실에서만 새로 입장, 이후는 같은 계정만 재접속 |
 | `GET /api/rooms/{id}/me` | 둘 다 | 보는 사람에 맞춘 스냅샷 (`viewer: host`면 `host`, 학생이면 `me`) |

@@ -23,6 +23,8 @@ export interface BriefingSource {
 /** A short pre-game summary of real, cited reporting about the topic. */
 export interface Briefing {
   asOf: string;
+  /** Title on the opening shot when it should differ from the topic's short title. */
+  headline?: string;
   note: string;
   scenes: { title: string; lines: string[]; sourceIds?: string[] }[];
   sources: BriefingSource[];

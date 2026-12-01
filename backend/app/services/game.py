@@ -920,7 +920,7 @@ class GameService:
         if data.get("topicId"):
             topic = find_topic(data["topicId"])
             if not topic:
-                raise HTTPException(422, "등록된 주제 6개 중에서 골라 주세요.")
+                raise HTTPException(422, "등록된 주제 중에서 골라 주세요.")
             return topic
         if data.get("randomTopic"):
             # Random choice only among the reviewed topics; never a newly generated one.

@@ -1,12 +1,14 @@
 // A full-body blocky character dressed for a role, so picking a role feels like picking an outfit.
 // The costume is chosen from words in the role name; colours vary with the role's position.
 
-type Kind = "student" | "teacher" | "nutrition" | "cook" | "parent" | "official" | "activist" | "counselor" | "privacy";
+type Kind = "student" | "teacher" | "nutrition" | "cook" | "parent" | "official" | "activist" | "counselor" | "privacy" | "resident";
 
 export function roleKind(name: string): Kind {
   if (name.includes("조리")) return "cook";
   if (name.includes("영양")) return "nutrition";
-  if (name.includes("활동가")) return "activist";
+  if (name.includes("활동가") || name.includes("환경단체")) return "activist";
+  if (name.includes("미래 세대")) return "student";
+  if (name.includes("주민")) return "resident";
   if (name.includes("상담")) return "counselor";
   if (name.includes("정보보호") || name.includes("개인정보")) return "privacy";
   if (name.includes("교사")) return "teacher";
@@ -35,6 +37,7 @@ export default function RoleAvatar({ name, index, className = "" }: { name: stri
     activist: "#7fc79c",
     counselor: "#c98d66",
     privacy: "#33476a",
+    resident: "#8a7a62",
   }[kind];
   const pants = kind === "cook" || kind === "nutrition" ? "#5a6478" : kind === "student" ? "#2a3247" : "#3a3f4d";
   return (
@@ -74,6 +77,14 @@ export default function RoleAvatar({ name, index, className = "" }: { name: stri
         )}
         {kind === "cook" && <rect x="82" y="168" width="76" height="92" rx="12" fill="#f8f8f4" stroke="#c9ccd4" strokeWidth="3" />}
         {kind === "activist" && <rect x="64" y="132" width="112" height="60" rx="20" fill="#3aa36b" />}
+        {/* A local shopkeeper's apron. */}
+        {kind === "resident" && (
+          <>
+            <path d="M92 168 L104 134 M148 168 L136 134" stroke="#3f6fbf" strokeWidth="6" />
+            <rect x="84" y="164" width="72" height="96" rx="10" fill="#3f6fbf" />
+            <rect x="102" y="206" width="36" height="22" rx="5" fill="#2f5aa0" />
+          </>
+        )}
         {(kind === "official" || kind === "nutrition") && (
           <>
             <path d="M104 136 L112 186 M136 136 L128 186" stroke="#e6b85c" strokeWidth="3" />

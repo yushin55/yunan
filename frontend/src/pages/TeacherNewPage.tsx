@@ -50,7 +50,7 @@ export default function TeacherNewPage() {
       </Link>
       <span className="eyebrow">선생님 · 게임 방 만들기</span>
       <h1>오늘 수업의 주제를 골라 주세요</h1>
-      <p className="muted">whose side가 미리 검토한 사회 문제 6개 중에서 고르거나, 무작위로 정할 수 있어요. 방을 연 뒤 대기실에서도 바꿀 수 있어요.</p>
+      <p className="muted">whose side가 미리 검토한 사회 문제{catalog ? ` ${catalog.topics.length}개` : ""} 중에서 고르거나, 무작위로 정할 수 있어요. 방을 연 뒤 대기실에서도 바꿀 수 있어요.</p>
       {loadError && <p className="error-box">{loadError}</p>}
       {!catalog && !loadError && (
         <p className="page-loading">
@@ -75,7 +75,7 @@ export default function TeacherNewPage() {
           />
           {random && (
             <p className="banner ok">
-              <Shuffle size={16} aria-hidden /> 방을 만들 때 6개 주제 중 하나가 무작위로 정해져요.
+              <Shuffle size={16} aria-hidden /> 방을 만들 때 {catalog.topics.length}개 주제 중 하나가 무작위로 정해져요.
             </p>
           )}
           <fieldset className="inline-field">

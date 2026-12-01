@@ -53,7 +53,8 @@ export default function IssueBriefing({
   const current = scenes[scene];
   const quoted = text.startsWith("“");
   const shot = shotFor(scene, scenes.length);
-  const title = scene === 0 && headline ? headline : current.title;
+  const lead = briefing.headline ?? headline;
+  const title = scene === 0 && lead ? lead : current.title;
   const sourceFor = (id: string) => briefing.sources.find((s) => s.id === id);
   const cites = (current.sourceIds ?? []).map(sourceFor).filter(Boolean);
   const ticker = [...scenes.map((s) => s.title), ...briefing.sources.map((s) => `${s.publisher} ${s.date}`)].join("   ·   ");

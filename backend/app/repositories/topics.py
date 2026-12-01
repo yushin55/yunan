@@ -5,10 +5,18 @@ from pathlib import Path
 
 CONTENT_PATH = Path(__file__).resolve().parents[1] / "content"
 TOPICS_PATH = CONTENT_PATH / "topics"
-TOPIC_COUNT = 6
+TOPIC_COUNT = 7
 PUBLIC_ROLE_FIELDS = ("id", "name", "intro", "goal", "concerns")
 # Every topic: these three in this order, then one role of the topic's own (never shared between topics).
 COMMON_ROLE_NAMES = ("학생", "교사", "학부모")
+# The one exception: a topic outside school life, where all four stakeholders are the topic's own.
+OWN_ROLE_TOPICS = frozenset({"seorak_cablecar"})
+
+
+def own_role_names(topic: dict) -> list[str]:
+    """The roles that belong to this topic alone (all four for an exception topic, else the fourth)."""
+    roles = topic["roles"] if topic["topicId"] in OWN_ROLE_TOPICS else topic["roles"][3:]
+    return [r["name"] for r in roles]
 
 
 def validate_topic(topic: dict) -> dict:
@@ -20,10 +28,14 @@ def validate_topic(topic: dict) -> dict:
     if topic["status"] != "editorial_reviewed":
         raise ValueError(f"{prefix}: only reviewed topics can be loaded")
     roles = topic["roles"]
-    if len(roles) != 4 or tuple(r.get("name") for r in roles[:3]) != COMMON_ROLE_NAMES:
-        raise ValueError(f"{prefix}: roles must be 학생, 교사, 학부모 and one topic role")
-    if any(word in roles[3]["name"] for word in COMMON_ROLE_NAMES):
-        raise ValueError(f"{prefix}: the fourth role must differ from 학생, 교사, 학부모")
+    names = [r.get("name") for r in roles]
+    if len(roles) != 4 or len(set(names)) != 4:
+        raise ValueError(f"{prefix}: exactly four roles with different names")
+    if prefix not in OWN_ROLE_TOPICS:
+        if tuple(names[:3]) != COMMON_ROLE_NAMES:
+            raise ValueError(f"{prefix}: roles must be 학생, 교사, 학부모 and one topic role")
+        if any(word in names[3] for word in COMMON_ROLE_NAMES):
+            raise ValueError(f"{prefix}: the fourth role must differ from 학생, 교사, 학부모")
     for role in roles:
         if not all(role.get(k) for k in PUBLIC_ROLE_FIELDS) or len(role["concerns"]) < 1:
             raise ValueError(f"{prefix}: incomplete role {role.get('id')}")
@@ -68,9 +80,9 @@ def load_topics() -> tuple[dict, ...]:
     event_ids = [e["id"] for t in topics for e in t["events"]]
     if len(role_ids) != len(set(role_ids)) or len(event_ids) != len(set(event_ids)):
         raise ValueError("Roles and event cards must differ between topics")
-    topic_roles = [t["roles"][3]["name"] for t in topics]
+    topic_roles = [name for t in topics for name in own_role_names(t)]
     if len(topic_roles) != len(set(topic_roles)):
-        raise ValueError("Each topic's own role must differ between topics")
+        raise ValueError("Each topic's own roles must differ between topics")
     return topics
 
 

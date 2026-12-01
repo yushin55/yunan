@@ -35,6 +35,14 @@
 @keyframes drive { 0% { transform: translateX(1700px); } 40%, 60% { transform: translateX(760px); } 100% { transform: translateX(-800px); } }
 .art-beep { animation: beep 1.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes beep { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(3); } }
+.art-route { animation: route 1.6s linear infinite; }
+@keyframes route { to { stroke-dashoffset: -72; } }
+/* Along the Seorak cable (TopicArt CABLE: 1110 across, 428 up). */
+.art-gondola { animation: gondola 14s linear infinite; }
+.art-gondola.down { animation-direction: reverse; animation-delay: -7s; }
+@keyframes gondola { 0% { transform: translate(0, 0); opacity: 0; } 6%, 94% { opacity: 1; } 100% { transform: translate(1110px, -428px); opacity: 0; } }
+.art-cloud { animation: cloud 16s ease-in-out infinite alternate; }
+@keyframes cloud { from { transform: translateX(-50px); } to { transform: translateX(70px); } }
 
 /* Poster: the topic footage behind the play button. */
 .news-poster { position: relative; overflow: hidden; }
@@ -81,7 +89,7 @@
   .news-voices { bottom: 32%; height: 34%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .art, .art-buzz, .art-pop, .art-scan, .art-typing circle, .art-sweep, .art-rec, .art-swing, .art-tag, .art-steam, .art-lanes, .art-drive, .art-beep, .news-person .person-head, .news-person .person-eyes { animation: none; }
+  .art, .art-buzz, .art-pop, .art-scan, .art-typing circle, .art-sweep, .art-rec, .art-swing, .art-tag, .art-steam, .art-lanes, .art-drive, .art-beep, .art-route, .art-gondola, .art-cloud, .news-person .person-head, .news-person .person-eyes { animation: none; }
 }
 
 /* ── Rules video: the table explains itself ───────────────────────────── */

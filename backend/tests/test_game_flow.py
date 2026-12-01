@@ -55,7 +55,7 @@ def test_complete_game_runs_in_order_and_ends_at_the_reveal(game):
         service.action(rid, TEACHER, "next", {})
 
 
-def test_teacher_picks_any_of_six_topics_or_a_random_one(game):
+def test_teacher_picks_any_reviewed_topic_or_a_random_one(game):
     service, _ = game
     ids = {t["topicId"] for t in load_topics()}
     for topic_id in ids:

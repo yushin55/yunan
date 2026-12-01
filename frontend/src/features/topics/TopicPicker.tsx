@@ -2,7 +2,7 @@ import { Check, Shuffle, Users } from "lucide-react";
 import TopicArt from "../briefing/TopicArt";
 import type { Topic } from "../../types/game";
 
-/** The six reviewed topics as picture cards. Random only ever picks one of these. */
+/** The reviewed topics as picture cards. Random only ever picks one of these. */
 export default function TopicPicker({
   topics,
   selected,
@@ -73,7 +73,7 @@ export default function TopicPicker({
         </span>
         <span className="topic-card-body">
           <span className="topic-card-tag">무작위</span>
-          <strong>6개 주제 중 하나를 무작위로</strong>
+          <strong>{topics.length}개 주제 중 하나를 무작위로</strong>
           <span className="topic-card-roles">시작할 때 정해져요</span>
         </span>
       </button>
