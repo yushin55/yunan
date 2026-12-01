@@ -15,6 +15,8 @@ export interface TableCard {
   record?: { key: number; kind: string; text: string; /** For an answer: the question it answers. */ about?: string }[];
   state: "waiting" | "speaking" | "done";
   tone?: "event";
+  /** A role switcher's event card: soaked in water, unreadable. */
+  wet?: boolean;
   /** They have spoken but the AI summary is not back yet. */
   summarizing?: boolean;
   /** The person's seat colour, so a card matches its character at the table. */
@@ -58,14 +60,14 @@ export default function CardStrip({ cards }: { cards: TableCard[] }) {
     <section ref={deck} className="card-deck" aria-label="손에 든 카드 · 누르면 요약을 볼 수 있어요">
       {peek && (
         <div
-          className={`deck-card peek ${peek.state}${peek.tone ? ` ${peek.tone}` : ""}`}
+          className={`deck-card peek ${peek.state}${peek.tone ? ` ${peek.tone}` : ""}${peek.wet ? " wet" : ""}`}
           style={peek.color ? ({ "--seat": peek.color } as React.CSSProperties) : undefined}
           role="dialog"
           aria-label={`${peek.name} 카드`}
           data-testid="card-peek"
         >
           <span className="deck-card-head">
-            {peek.tone === "event" ? <span className="deck-card-no stamp">사건</span> : peek.order !== undefined && <span className="deck-card-no">{peek.order}</span>}
+            {peek.tone === "event" ? <span className="deck-card-no stamp">{peek.wet ? "젖음" : "사건"}</span> : peek.order !== undefined && <span className="deck-card-no">{peek.order}</span>}
             {peek.state === "speaking" && peek.tone !== "event" && <span className="deck-card-live">말하는 중</span>}
             <button type="button" className="deck-card-close" aria-label="카드 내려놓기" onClick={() => setLifted(null)}>
               <X size={16} />
@@ -76,9 +78,11 @@ export default function CardStrip({ cards }: { cards: TableCard[] }) {
             <small>{peek.role}</small>
           </span>
           <span className={`deck-card-text${peek.text ? "" : " empty"}`}>{peek.text || emptyText(peek)}</span>
-          <button type="button" className="deck-card-more" onClick={() => setOpen(peek.uid)} data-testid="card-more">
-            {peek.record?.length ? `전체 기록 ${peek.record.length}개` : "자세히 보기"} <ChevronRight size={15} aria-hidden />
-          </button>
+          {!peek.wet && (
+            <button type="button" className="deck-card-more" onClick={() => setOpen(peek.uid)} data-testid="card-more">
+              {peek.record?.length ? `전체 기록 ${peek.record.length}개` : "자세히 보기"} <ChevronRight size={15} aria-hidden />
+            </button>
+          )}
         </div>
       )}
       <ul className="card-hand">
@@ -88,13 +92,13 @@ export default function CardStrip({ cards }: { cards: TableCard[] }) {
             <li key={c.uid} style={{ "--tilt": tilt, "--drop": Math.abs(tilt) } as React.CSSProperties}>
               <button
                 type="button"
-                className={`hand-card ${c.state}${c.tone ? ` ${c.tone}` : ""}${lifted === c.uid ? " lifted" : ""}`}
+                className={`hand-card ${c.state}${c.tone ? ` ${c.tone}` : ""}${c.wet ? " wet" : ""}${lifted === c.uid ? " lifted" : ""}`}
                 style={c.color ? ({ "--seat": c.color } as React.CSSProperties) : undefined}
                 aria-pressed={lifted === c.uid}
                 onClick={() => setLifted((current) => (current === c.uid ? null : c.uid))}
                 data-testid="table-card"
               >
-                {c.tone === "event" ? <span className="deck-card-no stamp">사건</span> : c.order !== undefined && <span className="deck-card-no">{c.order}</span>}
+                {c.tone === "event" ? <span className="deck-card-no stamp">{c.wet ? "젖음" : "사건"}</span> : c.order !== undefined && <span className="deck-card-no">{c.order}</span>}
                 <strong className="hand-card-name">{c.name}</strong>
                 {c.state === "speaking" && c.tone !== "event" && <span className="hand-card-live" aria-label="말하는 중" />}
               </button>

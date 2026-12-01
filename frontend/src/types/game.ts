@@ -98,7 +98,7 @@ export interface Room {
   maxStudents: number;
   topicId: string;
   topic: Topic;
-  /** The event card, shared with everyone (switchers too) from the event phase on. */
+  /** Shared with everyone only from the reveal on. Before that the card is in `me.event` / `host.event`. */
   event: EventCard | null;
   turn: Turn | null;
   floor: Floor | null;
@@ -216,7 +216,7 @@ export interface Me {
   isSwitcher: boolean | null;
   preferenceRank: 1 | 2 | null;
   vote: string[] | null;
-  /** From the event phase: the card (everyone gets it, switchers too). */
+  /** From the event phase: the card, or null for a role switcher (their screen shows it soaked). */
   event?: EventCard | null;
 }
 

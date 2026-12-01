@@ -5,8 +5,10 @@ statements) → event (event card, questions and answers) → deduce (last reaso
 they suspect and why) → vote → reveal → ended. Nothing after the reveal asks for a
 student's real opinion.
 
-The event card is dealt to everyone, switchers included, when the statements end: it goes into the
-shared room (so the classroom screen can show it) and into every student's and the teacher's document.
+The event card is a handicap for the role switchers: when the statements end it is written only into
+the private documents of the other students and into the teacher's document. A switcher's document
+says `event: None` (their screen shows a water-soaked card nobody can read). The shared room gets the
+card only at the reveal, so neither a switcher's device nor the classroom screen shows it before.
 
 Students talk out loud, each into their own device, and only one microphone in the room can be on
 (`room.floor`). Statements go in seat order: `room.turn` says whose turn it is and `phaseEndsAt` is
@@ -133,12 +135,12 @@ def next_turn(state: dict, now: int) -> bool:
 
 
 def deal_event(state: dict) -> None:
-    """The event card goes to everyone: the shared room, the teacher and every student, switchers too."""
+    """The event card goes to the teacher and to every student who is not a role switcher. A switcher's
+    own document says `event: None`, so their screen shows the card soaked and unreadable."""
     card = state["eventCard"]
-    state["room"]["event"] = copy.deepcopy(card)
     state["host"]["event"] = copy.deepcopy(card)
     for private in state["privatePlayers"].values():
-        private["event"] = copy.deepcopy(card)
+        private["event"] = None if private.get("isSwitcher") else copy.deepcopy(card)
 
 
 def finish_phase(state: dict, now: int) -> None:
@@ -156,7 +158,7 @@ def finish_phase(state: dict, now: int) -> None:
         reveal = build_reveal(state)
         state["rounds"]["reveal"] = {**reveal, "points": vote_points(reveal)}
         recount_points(state)
-        room["event"] = copy.deepcopy(state["eventCard"])  # Rooms dealt before the card was shared get it here.
+        room["event"] = copy.deepcopy(state["eventCard"])  # Everyone, switchers too, sees it with the result.
     start_phase(state, PHASES[PHASES.index(phase) + 1], now)
 
 

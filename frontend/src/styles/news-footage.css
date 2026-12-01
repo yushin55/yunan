@@ -96,6 +96,8 @@
 .rv-talk { animation: rv-talk 5.5s ease-in-out infinite both; transform-box: fill-box; transform-origin: bottom center; }
 @keyframes rv-talk { 0% { opacity: 0; scale: 0.7; } 8%, 30% { opacity: 1; scale: 1; } 40%, 100% { opacity: 0.35; scale: 1; } }
 .rv-arrow { animation: rv-pop 500ms ease-out both, rv-dash 1s linear infinite; }
+.rv-drip { animation: rv-drip 1.6s ease-in infinite both; transform-box: fill-box; }
+@keyframes rv-drip { 0% { opacity: 0; translate: 0 -160px; } 20% { opacity: 1; } 80% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 10px; scale: 1.4 0.4; } }
 @keyframes rv-dash { to { stroke-dashoffset: -32; } }
 .rv-spot { animation: rv-spot 1.6s ease-in-out infinite alternate; }
 @keyframes rv-spot { from { opacity: 0.08; } to { opacity: 0.3; } }
@@ -110,7 +112,7 @@
   .rules-lower { left: 3%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rv-pop, .rv-flip, .rv-talk, .rv-arrow, .rv-spot { animation: none; }
+  .rv-pop, .rv-flip, .rv-talk, .rv-arrow, .rv-spot, .rv-drip { animation: none; }
 }
 .news-poster > .news-logo { position: absolute; top: 14px; left: 16px; }
 

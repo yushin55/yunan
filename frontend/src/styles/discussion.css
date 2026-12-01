@@ -588,3 +588,32 @@ details.teacher-fold[open] > summary { margin-bottom: 12px; }
 .host-strip p { margin: 0; font-weight: 600; }
 .host-strip__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--gold); font-size: 0.85rem; }
 .host-strip.is-hint { border-color: var(--gold); }
+
+/* A role switcher's event card: soaked in water, the ink run into blurred streaks nobody can read. */
+.event-card.wet { position: relative; overflow: hidden; border-left-color: #4f86b8; background:
+  radial-gradient(ellipse 60% 45% at 22% 30%, rgba(79, 134, 184, 0.22), transparent 70%),
+  radial-gradient(ellipse 50% 40% at 78% 70%, rgba(79, 134, 184, 0.18), transparent 70%),
+  radial-gradient(ellipse 35% 30% at 60% 20%, rgba(120, 100, 70, 0.12), transparent 70%),
+  #efe6d2; }
+.event-card.wet .card-kind { color: #3f6f9a; }
+.event-card.wet h3 { filter: blur(0.6px); color: #4a4234; }
+.event-card.wet.collapsible { background: var(--panel); border-color: rgba(79, 134, 184, 0.6); }
+.event-card.wet.collapsible h3 { filter: none; }
+.wet-body { display: grid; gap: 12px; margin: 10px 0 6px; }
+.event-card.collapsible .wet-body { margin: 0 14px 12px; }
+.wet-smears { position: relative; display: grid; gap: 11px; padding: 6px 2px; }
+.wet-smears span { display: block; height: 11px; border-radius: 6px; background: linear-gradient(90deg, rgba(60, 50, 38, 0.55), rgba(70, 90, 120, 0.4) 55%, rgba(60, 50, 38, 0.35)); filter: blur(3.5px); animation: wet-run 4s ease-in-out infinite alternate; }
+.wet-drop { position: absolute; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.85), rgba(120, 170, 215, 0.45) 45%, rgba(79, 134, 184, 0.15) 75%); box-shadow: 0 2px 4px rgba(40, 70, 100, 0.25); }
+.wet-drop.d1 { top: 4px; left: 18%; width: 22px; height: 26px; animation: wet-drip 3.2s ease-in infinite; }
+.wet-drop.d2 { top: 30%; left: 66%; width: 16px; height: 19px; animation: wet-drip 4.1s ease-in 1.2s infinite; }
+.wet-drop.d3 { top: 58%; left: 38%; width: 12px; height: 14px; animation: wet-drip 3.6s ease-in 2s infinite; }
+.wet-note { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 8px; background: rgba(63, 111, 154, 0.14); color: #23425e; font-weight: 700; line-height: 1.55; word-break: keep-all; }
+.event-card.collapsible .wet-note { color: var(--text); background: rgba(79, 134, 184, 0.18); }
+.wet-note svg { flex: none; margin-top: 3px; color: #3f6f9a; }
+@keyframes wet-run { from { transform: translateX(0) scaleY(1); } to { transform: translateX(3px) scaleY(1.25); } }
+@keyframes wet-drip { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateY(46px) scaleY(1.2); opacity: 0; } }
+/* The soaked card in the hand at the table. */
+.hand-card.event.wet, .deck-card.event.wet { --seat: #4f86b8; border-color: #b7cde0; background: radial-gradient(ellipse 70% 50% at 30% 40%, rgba(79, 134, 184, 0.25), transparent 70%), #eef2f4; }
+.hand-card.event.wet .hand-card-name { filter: blur(0.5px); }
+.deck-card.event.wet .deck-card-text { color: #23425e; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .wet-smears span, .wet-drop { animation: none; } }

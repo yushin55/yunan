@@ -37,9 +37,9 @@ export function statementGist(role: Role | undefined, switcher: boolean, said: s
 }
 
 export function responseLine(role: Role, event: EventCard, switcher: boolean, rng: Rng) {
-  // A switcher plays a role they did not pick: they know the event but say little about the role's side of it.
+  // A switcher's card was soaked: they never read the event and can only go along with what others said.
   if (switcher)
-    return pick([`‘${event.title}’ 같은 일은… 저도 다른 분들이랑 비슷하게 생각해요. 신중하게 정하면 좋겠어요.`, "그런 일은 상황마다 달라서… 방금 말씀하신 걸 좀 더 들어 볼게요."], rng);
+    return pick(["그런 일이 생기면… 저도 다른 분들이랑 비슷하게 생각해요. 신중하게 정하면 좋겠어요.", "그 일은 상황마다 달라서… 방금 말씀하신 걸 좀 더 들어 볼게요."], rng);
   const concern = strip(role.concerns[role.concerns.length > 1 ? 1 : 0]);
   return pick(
     [

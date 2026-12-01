@@ -27,7 +27,7 @@ def test_complete_game_runs_in_order_and_ends_at_the_reveal(game):
     state = service.repository.read(rid)
     assert state["room"]["phase"] == "event"
     seen.append("event")
-    assert state["host"]["event"]["title"] and state["room"]["event"] == state["host"]["event"]  # Shared with everyone, switchers too.
+    assert state["host"]["event"]["title"] and state["room"]["event"] is None  # Not shared: switchers hold a soaked card.
     assert [line["uid"] for line in state["rounds"]["transcript"]] == uids  # Seat order.
     service.action(rid, TEACHER, "next", {})
     assert service.repository.read(rid)["room"]["phase"] == "deduce"

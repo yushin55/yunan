@@ -40,7 +40,7 @@ FastAPI + Firebase Admin SDK + Firestore. Vercel 서버리스 함수로 동작�
 | `POST .../mic-off` | 학생 | `{phaseVersion?}` 내 마이크 끄기 (차례는 그대로) |
 | `POST .../vote` | 학생 | `{targets}` — 역할 전환자 수만큼 서로 다른 후보, 자기 자신 불가. 투표 시간 안에는 다시 보내면 바뀜. 투표 단계는 시간이 끝나거나 교사가 넘길 때만 끝남 |
 
-각 구간(입장 발표, 발표 뒤 질의응답, 사건 뒤 질문, 최후 추론, 투표)이 시작되면 `room.holdUntil`까지 3초 동안 모든 화면에 구간 제목이 뜨고 마이크를 켤 수 없습니다. 그만큼 마감도 늦춰집니다. 사건 단계는 `room.reading`이 참인 동안(모든 학생이 `read-event`를 보내거나 선생님이 `open-questions`를 누를 때까지) 질문할 수 없고, 열리는 순간 사건 시간이 처음부터 다시 흐릅니다. 역할 전환자도 가려진 사건 카드를 보고 `read-event`를 보냅니다.
+각 구간(입장 발표, 발표 뒤 질의응답, 사건 뒤 질문, 최후 추론, 투표)이 시작되면 `room.holdUntil`까지 3초 동안 모든 화면에 구간 제목이 뜨고 마이크를 켤 수 없습니다. 그만큼 마감도 늦춰집니다. 사건 단계는 `room.reading`이 참인 동안(모든 학생이 `read-event`를 보내거나 선생님이 `open-questions`를 누를 때까지) 질문할 수 없고, 열리는 순간 사건 시간이 처음부터 다시 흐릅니다. 역할 전환자도 물에 젖어 읽을 수 없는 사건 카드를 보고 `read-event`를 보냅니다.
 
 `phaseVersion`은 입장 발표의 차례가 바뀔 때와, 질의응답·사건·최후 추론에서 누군가 마이크를 잡을 때마다 올라갑니다. `phaseEndsAt`은 입장 발표에서는 현재 차례의 마감, 질의응답·사건·최후 추론에서는 그 시간 전체의 마감입니다. 단계 순서는 `lobby → role → statement(→ qa) → event → deduce → vote → reveal → ended`. 기본 시간은 `content/game_config.json`(입장 발표 한 사람 60초, 질의응답 180초, 사건 420초, 최후 추론 180초)이고, 최후 추론이 생기기 전에 연 방은 이 기본 시간을 씁니다. `room.floor.endsAt`이 지나면 서버와 화면 모두 마이크가 빈 것으로 봅니다. 늦게 도착한 음성도 녹음 당시의 `phaseVersion`으로 발언자와 종류를 찾습니다(`internal/state.turnLog`).
 

@@ -491,10 +491,10 @@ function ClassScreen({ room, participants, rounds, offset, onClose, busy, onIntr
             <div className="class-screen-table">
               <TableView room={room} participants={participants} rounds={rounds} offset={offset} overview host={{ ...aiHost, voice: true }} />
               {room.paused && <PauseOverlay />}
-              {/* Everyone has the card now, switchers too, so the classroom screen shows it while it is read. */}
+              {/* The classroom screen is seen by switchers too: the card stays on each student's own
+                  screen (soaked for switchers) and comes here only with the result. */}
               {room.reading && (
                 <section className="class-screen-event" data-testid="class-event">
-                  {room.event && <EventCard event={room.event} />}
                   <p className="class-screen-reading">
                     사건 카드를 읽는 중이에요 · {participants.filter((p) => p.submitted.includes("event")).length}/{participants.length}명
                   </p>

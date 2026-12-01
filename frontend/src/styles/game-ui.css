@@ -309,3 +309,20 @@
 .profile-groups small { font-weight: 400; opacity: 0.8; }
 .profile-actions { display: flex; gap: 8px; }
 .profile-edit p { margin: 0; }
+
+/* The rules card of the step the game is in, opened from the game bar. */
+.rules-chip { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-weight: 800; cursor: pointer; }
+.rules-chip:hover, .rules-chip:focus-visible { border-color: var(--gold); color: var(--gold); outline: none; }
+.phase-guide { display: grid; gap: 14px; }
+.phase-guide-step { display: inline-flex; align-items: center; gap: 8px; justify-self: start; margin: 0; padding: 5px 12px; border-radius: 99px; background: rgba(230, 184, 92, 0.16); color: var(--gold); font-weight: 800; }
+.phase-guide-rules { display: grid; gap: 8px; margin: 0; padding-left: 20px; line-height: 1.6; word-break: keep-all; }
+.phase-guide-rules li::marker { color: var(--gold); }
+.phase-guide-todo { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--gold); background: rgba(230, 184, 92, 0.1); }
+.phase-guide-todo h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; color: var(--gold); font-size: 0.95rem; }
+.phase-guide-todo p { margin: 0; font-weight: 700; line-height: 1.6; word-break: keep-all; }
+.phase-guide-todo.switcher { border-color: var(--red); background: var(--red-soft); }
+.phase-guide-todo.switcher h4 { color: #ffb3a6; }
+@media (max-width: 700px) {
+  .rules-chip { padding: 5px 9px; font-size: 0.9rem; }
+  .rules-chip span { display: none; }
+}

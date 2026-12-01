@@ -232,11 +232,9 @@ function nextTurn(s: PracticeState, now: number) {
 function finishPhase(s: PracticeState, now: number) {
   const room = s.snapshot.room;
   if (room.phase === "role") for (const p of s.snapshot.participants) p.roleId = s.assigned[p.uid].roleId;
-  // As on the server: the card goes to everyone, switchers too, when the statements end.
-  if (room.phase === "statement") {
-    s.snapshot.me!.event = s.eventCard;
-    room.event = s.eventCard;
-  }
+  // As on the server: the card goes only to students who are not role switchers (a switcher's is
+  // soaked and unreadable), and to everyone at the reveal.
+  if (room.phase === "statement") s.snapshot.me!.event = s.assigned[ME]?.isSwitcher ? null : s.eventCard;
   if (room.phase === "vote") {
     const reveal = buildReveal(s.snapshot.participants.map((p) => p.uid), s.assigned, s.votes, room.settings.switcherCount);
     s.snapshot.rounds.reveal = { ...reveal, points: votePoints(reveal) };

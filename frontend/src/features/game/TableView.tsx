@@ -63,6 +63,7 @@ export default function TableView({
   overview = false,
   voteCardsOpen = false,
   event = null,
+  eventWet = false,
   host,
 }: {
   room: Room;
@@ -81,6 +82,8 @@ export default function TableView({
   voteCardsOpen?: boolean;
   /** The event card (see `eventFor`). */
   event?: EventCard | null;
+  /** The event card is a role switcher's soaked one. */
+  eventWet?: boolean;
   /** The AI moderator in the seat across the table. */
   host?: TableHost;
 }) {
@@ -96,7 +99,7 @@ export default function TableView({
     status: status(room, p, rounds, floor),
   }));
   // Once the event happens its card comes first.
-  const eventCard: TableCard[] = event ? [{ uid: "event", name: event.title, role: "사건 발생", text: event.description, state: "done", tone: "event" }] : [];
+  const eventCard: TableCard[] = event ? [{ uid: "event", name: event.title, role: "사건 발생", text: event.description, state: "done", tone: "event", wet: eventWet }] : [];
   const nameOf = (uid: string) => (uid === selfUid ? "나" : (participants.find((p) => p.uid === uid)?.nickname ?? "나간 참가자"));
   const record = (uid: string) => {
     const rows: NonNullable<TableCard["record"]> = [];

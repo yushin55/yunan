@@ -82,9 +82,24 @@ export const END_CONFIRM = "지금 게임을 끝낼까요? 되돌릴 수 없어�
 
 export const TIMED: Phase[] = ["role", "statement", "event", "rebuttal", "deduce", "vote"];
 
-/** The event card this screen may show: shared with everyone, switchers too, from the event phase on. */
-export function eventFor({ room, me, host }: Pick<Snapshot, "room" | "me" | "host">): { event: EventCard | null } {
-  return { event: room.event ?? me?.event ?? host?.event ?? null };
+/** The phases in which the event card is out but, for role switchers, still soaked and unreadable. */
+const EVENT_SECRET: Phase[] = ["event", "deduce", "vote"];
+
+/** What a role switcher holds instead of the event card: the same card, soaked in water. */
+export const WET_EVENT: EventCard = {
+  id: "wet",
+  title: "물에 젖은 사건 카드",
+  description: "카드가 물에 젖어 글씨가 번져 버렸어요. 다른 친구들의 질문과 답변을 잘 듣고 어떤 사건인지 짐작해 보세요.",
+};
+
+/**
+ * The event card this screen may show. Until the reveal it lives only in the student's own document
+ * (`me.event`) or the teacher's (`host.event`); a role switcher gets none and holds `WET_EVENT`.
+ */
+export function eventFor({ room, me, host }: Pick<Snapshot, "room" | "me" | "host">): { event: EventCard | null; wet: boolean } {
+  const event = room.event ?? me?.event ?? host?.event ?? null;
+  const wet = !event && Boolean(me?.isSwitcher) && EVENT_SECRET.includes(room.phase);
+  return { event: wet ? WET_EVENT : event, wet };
 }
 
 export const RULES = [
@@ -93,6 +108,7 @@ export const RULES = [
   "내가 전환자인지는 나만 알아요. 다른 사람의 선택 순위도 아무도 볼 수 없어요.",
   "채팅 없이 직접 말해요. 입장 발표는 순서대로 하고, 내 차례가 오면 말하기 버튼이나 Z를 누르고 말해요.",
   "사건 카드가 공개되면 차례 없이 질문하고 답해요. 질문하고 싶으면 Z, 답하고 싶으면 X를 눌러요. 한 사람이 말하는 동안에는 아무도 마이크를 켤 수 없고, 한 번에 말할 수 있는 시간이 정해져 있어요.",
+  "전환자의 사건 카드는 물에 젖어서 글씨를 읽을 수 없어요. 전환자는 다른 사람의 질문과 답변을 듣고 사건을 짐작해 대답해야 해요.",
   "투표 전 최후 추론 시간에는 누가 전환자 같은지, 왜 그렇게 생각하는지 자유롭게 말해요. 의견은 Z예요.",
   "말한 내용은 내 기기로 녹음해 글로 바꿔요. 입장 발표는 손에 든 카드에, 질문과 답변은 기록에 정리돼요. 음성은 저장하지 않아요. 메모는 내 기기에만 남아요.",
   "마지막에 전환자가 누구인지 추리해 투표해요. 투표가 끝나면 정체와 결과가 공개되고, 맨 마지막에 점수표가 나와요.",

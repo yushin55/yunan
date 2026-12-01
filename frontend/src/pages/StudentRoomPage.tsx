@@ -5,6 +5,7 @@ import RoleAvatar from "../features/roles/RoleAvatar";
 import { ArrowRight, BookOpen, Check, EyeOff, Maximize2, Minimize2, Search, VenetianMask, X } from "lucide-react";
 import EventCard from "../components/EventCard";
 import GameBar from "../components/GameBar";
+import PhaseGuide from "../features/game/PhaseGuide";
 import PauseOverlay from "../components/PauseOverlay";
 import PhaseBanner from "../components/PhaseBanner";
 import RoleCard from "../components/RoleCard";
@@ -65,6 +66,7 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
   const { room, participants, rounds } = state!;
   const me = state!.me!;
   const [roleOpen, setRoleOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   // The person picked at the table, to turn and look at them.
   const [focus, setFocus] = useState("");
   const [votePicked, setVotePicked] = useState<string[]>([]);
@@ -75,7 +77,8 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
   const myRole = room.topic.roles.find((r) => r.id === me.roleId);
   const others = participants.filter((p) => p.uid !== me.uid);
   const phase = room.phase;
-  const { event } = eventFor(state!);
+  // A role switcher plays without the event card: theirs is soaked in water and cannot be read.
+  const { event, wet } = eventFor(state!);
   const secretStillHidden = phase !== "reveal" && phase !== "ended";
   // At the 3D table the table fills the screen and everything else floats over it.
   const fullStage = show3d;
@@ -147,7 +150,7 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
       )}
       {!show3d && phase !== "lobby" && <HostStrip host={aiHost} />}
       {SPEAKING.includes(phase) && <MicPopup room={room} me={me} api={api} micEngine={micEngine} allowTyping={allowTyping} />}
-      {!show3d && event && SPEAKING.includes(phase) && <EventCard key={phase} event={event} collapsible defaultOpen={phase === "event"} />}
+      {!show3d && event && SPEAKING.includes(phase) && <EventCard key={phase} event={event} wet={wet} collapsible defaultOpen={phase === "event"} />}
       {(phase === "event" || phase === "deduce" || (phase === "statement" && room.turn?.stage === "qa")) && <QuestionsPopup rounds={rounds} participants={participants} me={me} room={room} offset={offset} />}
       {!show3d && SPEAKING.includes(phase) && (
         <details className="panel float-pop" open={phase === "statement"}>
@@ -185,6 +188,7 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
         roleLabel={myRole?.name}
         switcher={Boolean(me.isSwitcher) && secretStillHidden}
         onRole={() => setRoleOpen(true)}
+        onRules={() => setGuideOpen(true)}
         show3d={show3d}
         onToggle3d={toggle3d}
         online={online}
@@ -212,6 +216,7 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
               pointAt={pointAt}
               voteCardsOpen={voteCardsOpen}
               event={event}
+              eventWet={wet}
               host={phase === "lobby" ? undefined : tableHost}
             />
             {fullStage && (
@@ -250,9 +255,11 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
         {room.paused && <PauseOverlay />}
       </div>
 
-      {/* Everyone, switchers too, reads the event card before the questions open; then the questions are announced. */}
-      {phase === "event" && event && room.reading && <EventPopup room={room} event={event} participants={participants} read={Boolean(self?.submitted.includes("event"))} busy={busy} onRead={() => void action("read-event")} />}
+      {/* Everyone reads the event card before the questions open; then the questions are announced.
+          A role switcher gets the soaked card, which only says it cannot be read. */}
+      {phase === "event" && event && room.reading && <EventPopup room={room} event={event} wet={wet} participants={participants} read={Boolean(self?.submitted.includes("event"))} busy={busy} onRead={() => void action("read-event")} />}
       <PhaseBanner room={room} offset={offset} />
+      {guideOpen && <PhaseGuide room={room} me={me} participants={participants} onClose={() => setGuideOpen(false)} />}
       {roleOpen && myRole && (
         <Sheet title="나의 역할" onClose={() => setRoleOpen(false)}>
           <p className="privacy-line">이 화면은 나에게만 보여요.</p>
@@ -611,21 +618,21 @@ function MicPopup({ room, me, api, micEngine, allowTyping }: { room: Room; me: M
 /**
  * The event card, over everything, until every student has read it. "다 읽었어요" counts me in;
  * then it waits for the others, so nobody gets a head start on the questions. A role switcher gets
- * the hidden card here: told, at the same moment as everyone, that they play without it.
+ * the soaked card here: told, at the same moment as everyone, that they play without it.
  */
-function EventPopup({ event, participants, read, busy, onRead }: { room: Room; event: Event; participants: Participant[]; read: boolean; busy: boolean; onRead: () => void }) {
+function EventPopup({ event, wet, participants, read, busy, onRead }: { room: Room; event: Event; wet: boolean; participants: Participant[]; read: boolean; busy: boolean; onRead: () => void }) {
   const done = participants.filter((p) => p.submitted.includes("event")).length;
   return (
     <div className="event-pop" role="dialog" aria-modal="true" aria-label={`사건 카드: ${event.title}`} data-testid="event-popup">
       <div className="event-pop-card">
-        <EventCard event={event} />
+        <EventCard event={event} wet={wet} />
         {read ? (
           <p className="event-pop-wait" role="status">
             <span className="spinner" aria-hidden /> 친구들이 읽고 있어요 · {done}/{participants.length}명
           </p>
         ) : (
           <button className="button primary large full event-pop-read" data-testid="event-read" autoFocus disabled={busy} onClick={onRead}>
-            <Check size={18} aria-hidden /> 다 읽었어요
+            <Check size={18} aria-hidden /> {wet ? "확인했어요" : "다 읽었어요"}
           </button>
         )}
       </div>

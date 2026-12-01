@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Box, Pause, Timer, UserRound, Wifi, WifiOff } from "lucide-react";
+import { BookOpen, Box, Pause, Timer, UserRound, Wifi, WifiOff } from "lucide-react";
 import type { Room } from "../types/game";
 import { PHASE_ORDER, PHASE_SHORT } from "../features/game/phases";
 import { usePhaseTimer } from "../features/game/usePhaseTimer";
@@ -14,6 +14,7 @@ export default function GameBar({
   roleLabel,
   switcher,
   onRole,
+  onRules,
   show3d,
   onToggle3d,
   online,
@@ -27,6 +28,8 @@ export default function GameBar({
   roleLabel?: string;
   switcher?: boolean;
   onRole?: () => void;
+  /** Opens the rules card for the step the game is in. */
+  onRules?: () => void;
   show3d?: boolean;
   onToggle3d?: () => void;
   online: boolean;
@@ -73,6 +76,12 @@ export default function GameBar({
           <span className="points-toast" key={gain.at} role="status">
             +{gain.amount}점
           </span>
+        )}
+        {onRules && room.phase !== "lobby" && (
+          <button className="rules-chip" onClick={onRules} aria-label="지금 단계 규칙 보기" title="지금 단계 규칙과 내가 할 일" data-testid="rules-chip">
+            <BookOpen size={15} aria-hidden />
+            <span>규칙</span>
+          </button>
         )}
         {roleLabel ? (
           <button className={`role-chip${switcher ? " switcher" : ""}`} onClick={onRole} aria-label={`내 역할 ${roleLabel} 보기`} data-testid="role-chip">

@@ -41,6 +41,12 @@ const Diagram = memo(function Diagram({ id }: { id: string }) {
           <stop offset="0" stopColor="#24413a" />
           <stop offset="1" stopColor="#0b1210" />
         </radialGradient>
+        <filter id="rv-blur" x="-20%" y="-80%" width="140%" height="260%">
+          <feGaussianBlur stdDeviation="5" />
+        </filter>
+        <filter id="rv-blur-soft">
+          <feGaussianBlur stdDeviation="1.6" />
+        </filter>
       </defs>
       <rect width="1600" height="900" fill="url(#rv-room)" />
       <ellipse cx="800" cy="200" rx="260" ry="60" fill="#f6e3a6" opacity="0.06" />
@@ -106,6 +112,52 @@ const Diagram = memo(function Diagram({ id }: { id: string }) {
               <text x="0" y="6" textAnchor="middle" fontSize="30" fontWeight="800" fill="#1b2230">{["저는…", "왜죠?", "반론!", "그건…", "질문!"][i]}</text>
             </g>
           ))}
+        </g>
+      )}
+
+      {id === "wet" && (
+        <g>
+          {/* Everyone gets the event card; the switcher's is soaked, the ink run into streaks. */}
+          {SEATS.map((s, i) => {
+            const wet = i === SWITCHER;
+            return (
+              <g key={i} transform={`translate(${s.x} ${s.y + 200})`}>
+                <g className="rv-flip" style={{ animationDelay: `${0.3 + i * 0.3}s` }}>
+                  <rect x="-80" y="-104" width="160" height="208" rx="14" fill={wet ? "#cfdde8" : "#f7f0e1"} />
+                  <rect x="-80" y="-104" width="12" height="208" fill={wet ? "#4f86b8" : "#e2503c"} />
+                  <text x="6" y="-62" textAnchor="middle" fontSize="26" fontWeight="900" fill={wet ? "#3f6f9a" : "#b23b27"} filter={wet ? "url(#rv-blur-soft)" : undefined}>
+                    사건 카드
+                  </text>
+                  {[0, 1, 2, 3].map((r) => (
+                    <rect key={r} x="-52" y={-30 + r * 30} width={[112, 92, 104, 70][r]} height="12" rx="6" fill={wet ? "#5b6f86" : "#b9b2a3"} opacity={wet ? 0.6 : 1} filter={wet ? "url(#rv-blur)" : undefined} />
+                  ))}
+                  {wet && (
+                    <>
+                      <ellipse cx="-20" cy="10" rx="58" ry="44" fill="#4f86b8" opacity="0.22" />
+                      <ellipse cx="30" cy="62" rx="40" ry="28" fill="#4f86b8" opacity="0.18" />
+                    </>
+                  )}
+                </g>
+              </g>
+            );
+          })}
+          {/* Drops falling on the switcher's card. */}
+          {[-40, 10, 46].map((dx, i) => (
+            <path
+              key={i}
+              className="rv-drip"
+              style={{ animationDelay: `${1.8 + i * 0.6}s` }}
+              transform={`translate(${SEATS[SWITCHER].x + dx} ${SEATS[SWITCHER].y + 150})`}
+              d="M0 -22 C 10 -6 16 4 16 12 A 16 16 0 0 1 -16 12 C -16 4 -10 -6 0 -22 Z"
+              fill="#8fc0ea"
+              stroke="#4f86b8"
+              strokeWidth="3"
+            />
+          ))}
+          <g className="rv-pop" style={{ animationDelay: "2.6s" }}>
+            <rect x="460" y="90" width="680" height="96" rx="22" fill="#4f86b8" />
+            <text x="800" y="152" textAnchor="middle" fill="#fff" fontSize="40" fontWeight="900">💧 전환자의 카드는 젖어서 안 보여요</text>
+          </g>
         </g>
       )}
 
