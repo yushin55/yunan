@@ -26,6 +26,12 @@ class Settings:
     allowed_origins: tuple[str, ...] = tuple(
         x.strip() for x in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if x.strip()
     )
+    # Also allowed: every Vercel deployment of this app (production, preview and branch URLs change per
+    # deploy), Firebase Hosting, and local dev on any port. Requests still need a Firebase ID token.
+    allowed_origin_regex: str = os.getenv(
+        "ALLOWED_ORIGIN_REGEX",
+        r"https://[a-z0-9-]+\.vercel\.app|https://[a-z0-9-]+\.(web\.app|firebaseapp\.com)|http://(localhost|127\.0\.0\.1)(:\d+)?",
+    )
 
     @property
     def development(self) -> bool:
