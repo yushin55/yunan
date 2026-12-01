@@ -4,10 +4,11 @@ import { PHASE_ORDER } from "../features/game/phases";
 import { roleName } from "../features/roles/roleName";
 import { GameSummary } from "../features/teacher/ParticipationBoard";
 import { MemoList } from "../features/teacher/PhaseMemo";
+import StudentRecords from "../features/teacher/StudentRecords";
 import TeacherReport from "../features/teacher/TeacherReport";
 import { loadDebate } from "../features/teacher/teacherStorage";
 import { useTeacherStorage } from "../features/teacher/useTeacherStorage";
-import RevealView from "../features/voting/RevealView";
+import RevealView, { EndedEarly } from "../features/voting/RevealView";
 import { fmtDay, fmtTime, OUTCOME_SHORT } from "./DebateHistoryPage";
 
 /** A finished debate from the signed-in teacher's private records. */
@@ -36,9 +37,10 @@ export default function DebateResultPage() {
         <span className="topic-chip" title={d.topic.title}>
           {d.topic.title}
         </span>
+        {d.group && <span className="group-chip">{d.group.name}</span>}
         {!d.practice && (
           <span className="code-chip">
-            방 코드 <strong>{d.roomCode}</strong>
+            {d.group ? "수업 코드" : "방 코드"} <strong>{d.group?.classCode ?? d.roomCode}</strong>
           </span>
         )}
         {d.practice && (
@@ -64,14 +66,18 @@ export default function DebateResultPage() {
               <RevealView reveal={d.reveal} participants={d.participants} topic={d.topic} />
             </section>
           ) : (
-            <p className="banner">투표 결과가 저장되지 않은 토론이에요.</p>
+            <section className="panel result-panel">
+              <h3>결과</h3>
+              <EndedEarly participants={d.participants} />
+            </section>
           )}
 
+          <StudentRecords participants={d.participants} rounds={{ transcript: d.transcript }} topic={d.topic} />
+          {d.summary ? <SummaryBoard summary={d.summary} topic={d.topic} /> : <p className="muted small">AI 토론 정리는 만들어지지 않았어요. 학생별 발언 기록은 그대로 볼 수 있어요.</p>}
           <TeacherReport topic={d.topic} participants={d.participants} transcript={d.transcript} moderation={d.moderation} notes={d.notes} at={d.endedAt} editKey={d.key} roomId={d.practice ? undefined : (d.roomId ?? d.key.split("-")[0])} />
-          {d.summary && <SummaryBoard summary={d.summary} topic={d.topic} />}
         </div>
 
-        <aside className="teacher-side">
+        <aside className="history-side">
           <section className="panel">
             <h3>참가자와 역할</h3>
             <ul className="history-roster">
@@ -79,7 +85,7 @@ export default function DebateResultPage() {
                 <li key={p.uid}>
                   <strong>{p.nickname}</strong>
                   <span className="muted small">{roleName(d.topic, p.roleId) || "역할 없음"}</span>
-                  {switchers.has(p.uid) && <span className="pill warn">역할 전환자</span>}
+                  {switchers.has(p.uid) && <span className="pill warn">전환자</span>}
                 </li>
               ))}
             </ul>

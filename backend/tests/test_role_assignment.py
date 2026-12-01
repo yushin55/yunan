@@ -7,14 +7,14 @@ from fastapi import HTTPException
 from app.services.role_assignment import AssignmentError, assign_roles
 from conftest import TEACHER, choose, open_room
 
-ROLES = ["student_rep", "parent", "teacher", "counselor", "it_teacher"]
+ROLES = ["student_rep", "teacher", "parent", "counselor"]
 
 
 def spec_example():
     # Three of six students pick "student_rep" first; one of them must become the switcher.
     return {
         "a": ("student_rep", "parent"), "b": ("student_rep", "teacher"), "c": ("student_rep", "counselor"),
-        "d": ("parent", "teacher"), "e": ("teacher", "it_teacher"), "f": ("counselor", "parent"),
+        "d": ("parent", "teacher"), "e": ("teacher", "counselor"), "f": ("counselor", "parent"),
     }
 
 
@@ -45,9 +45,13 @@ def test_switcher_gets_role_outside_both_preferences_and_others_get_one_of_their
                 assert prefs[uid][0] == result["topRoleId"]
                 assert assigned["roleId"] not in prefs[uid]
                 assert assigned["roleId"] in ROLES
+            elif assigned["preferenceRank"] is None:
+                load = Counter(a["roleId"] for a in result["assignments"].values())
+                assert all(load[r] == 2 for r in prefs[uid])  # Only when both picks were full.
             else:
                 assert assigned["roleId"] in prefs[uid]
                 assert assigned["preferenceRank"] == prefs[uid].index(assigned["roleId"]) + 1
+        assert max(Counter(a["roleId"] for a in result["assignments"].values()).values()) <= 2
 
 
 def test_example_second_preference_is_also_excluded_for_switcher():
@@ -64,7 +68,7 @@ def test_example_second_preference_is_also_excluded_for_switcher():
 
 def test_tied_most_chosen_roles_are_resolved_randomly_among_tied_roles():
     prefs = {"a": ("parent", "teacher"), "b": ("parent", "counselor"), "c": ("teacher", "parent"),
-             "d": ("teacher", "counselor"), "e": ("counselor", "parent"), "f": ("it_teacher", "parent")}
+             "d": ("teacher", "counselor"), "e": ("counselor", "parent"), "f": ("student_rep", "parent")}
     tops = Counter()
     for seed in range(200):
         result = assign_roles(ROLES, prefs, 1, random.Random(seed))
@@ -77,7 +81,7 @@ def test_tied_most_chosen_roles_are_resolved_randomly_among_tied_roles():
 
 
 def test_two_switchers_need_two_candidates():
-    prefs = {"a": ("parent", "teacher"), "b": ("teacher", "parent"), "c": ("counselor", "parent"), "d": ("it_teacher", "parent")}
+    prefs = {"a": ("parent", "teacher"), "b": ("teacher", "parent"), "c": ("counselor", "parent"), "d": ("student_rep", "parent")}
     with pytest.raises(AssignmentError) as error:
         assign_roles(ROLES, prefs, 2, random.Random(0))
     assert error.value.code == "not_enough_candidates"
@@ -93,10 +97,32 @@ def test_two_switchers_both_from_top_role():
         assert len(switchers) == 2 and switchers <= {"a", "b", "c"}
 
 
-def test_rejects_topics_with_fewer_than_four_roles_and_bad_preferences():
-    with pytest.raises(AssignmentError) as error:
-        assign_roles(ROLES[:3], {"a": ("student_rep", "parent")}, 1)
-    assert error.value.code == "too_few_roles"
+def test_at_most_two_students_per_role():
+    # Eight students, all wanting the same two roles: everyone still fits, two to a role.
+    prefs = {f"u{i}": ("student_rep", "teacher") if i % 2 else ("teacher", "student_rep") for i in range(8)}
+    for seed in range(200):
+        result = assign_roles(ROLES, prefs, 1 + seed % 2, random.Random(seed))
+        load = Counter(a["roleId"] for a in result["assignments"].values())
+        assert set(load.values()) == {2} and len(load) == 4
+
+
+def test_full_preferences_are_freed_by_moving_others_to_their_second_pick():
+    # Without moving anyone, the last student would find student_rep and teacher both full.
+    prefs = {"a": ("parent", "teacher"), "b": ("student_rep", "counselor"), "c": ("student_rep", "counselor"),
+             "d": ("teacher", "counselor"), "e": ("teacher", "student_rep"), "f": ("student_rep", "teacher"),
+             "g": ("counselor", "parent")}
+    for seed in range(300):
+        result = assign_roles(ROLES, prefs, 1, random.Random(seed))
+        others = [a for a in result["assignments"].values() if not a["isSwitcher"]]
+        assert all(a["preferenceRank"] in (1, 2) for a in others)
+        assert max(Counter(a["roleId"] for a in result["assignments"].values()).values()) <= 2
+
+
+def test_rejects_topics_without_exactly_four_roles_and_bad_preferences():
+    for roles in (ROLES[:3], ROLES + ["extra"]):
+        with pytest.raises(AssignmentError) as error:
+            assign_roles(roles, {"a": ("student_rep", "parent")}, 1)
+        assert error.value.code == "role_count"
     with pytest.raises(AssignmentError) as error:
         assign_roles(ROLES, {"a": ("student_rep", "unknown")}, 1)
     assert error.value.code == "invalid_preferences"
@@ -108,7 +134,7 @@ def test_service_blocks_start_and_explains_when_candidates_are_short(game, monke
     choose(service, rid, {uid: (0, 1) for uid in uids})
 
     def short(*args, **kwargs):
-        raise AssignmentError("not_enough_candidates", "역할 전환자 수를 1명으로 바꿔 주세요.")
+        raise AssignmentError("not_enough_candidates", "전환자 수를 1명으로 바꿔 주세요.")
 
     monkeypatch.setattr("app.services.game.assign_roles", short)
     with pytest.raises(HTTPException) as error:
@@ -119,19 +145,12 @@ def test_service_blocks_start_and_explains_when_candidates_are_short(game, monke
     assert all(p["roleId"] is None for p in state["privatePlayers"].values())
 
 
-def test_service_switcher_shortfall_with_real_algorithm(game):
+def test_a_start_goes_on_with_one_switcher_when_two_cannot_be_drawn(game):
     service, _ = game
-    rid, uids = open_room(service, count=6, switchers=2)
-    # With six students and five roles a shortfall cannot happen, so this room allows four.
-    state = service.repository.read(rid)
-    state["room"]["minStudents"] = 4
-    service.repository.states[rid] = state
-    for uid in uids[4:]:
-        service.action(rid, TEACHER, "kick", {"targetUid": uid})
+    rid, uids = open_room(service, count=4, switchers=2)
     # Four students, four different first preferences → only one candidate for two switchers.
     choose(service, rid, {uids[0]: (0, 1), uids[1]: (1, 2), uids[2]: (2, 3), uids[3]: (3, 0)})
-    with pytest.raises(HTTPException) as error:
-        service.action(rid, TEACHER, "start", {})
-    assert error.value.status_code == 409 and "1명으로" in error.value.detail
-    service.action(rid, TEACHER, "settings", {"switcherCount": 1})
     assert service.action(rid, TEACHER, "start", {})["room"]["phase"] == "role"
+    state = service.repository.read(rid)
+    assert state["room"]["settings"]["switcherCount"] == 1
+    assert sum(p["isSwitcher"] for p in state["privatePlayers"].values()) == 1

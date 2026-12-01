@@ -27,7 +27,7 @@ def test_complete_game_runs_in_order_and_ends_at_the_reveal(game):
     state = service.repository.read(rid)
     assert state["room"]["phase"] == "event"
     seen.append("event")
-    assert state["host"]["event"]["title"] and state["room"]["event"] is None  # Not on the shared room until the reveal.
+    assert state["host"]["event"]["title"] and state["room"]["event"] == state["host"]["event"]  # Shared with everyone, switchers too.
     assert [line["uid"] for line in state["rounds"]["transcript"]] == uids  # Seat order.
     service.action(rid, TEACHER, "next", {})
     assert service.repository.read(rid)["room"]["phase"] == "deduce"
@@ -80,24 +80,77 @@ def test_changing_topic_in_lobby_clears_role_preferences(game):
     assert state["host"]["teacherGuide"] == next(t for t in load_topics() if t["topicId"] == room["topicId"])["teacherGuide"]
 
 
-def test_start_needs_six_to_eight_students_with_preferences(game):
+def test_the_teacher_can_start_with_any_number_once_everyone_has_picked(game):
     service, _ = game
-    rid, uids = open_room(service, count=5)
+    for count in (1, 2, 3, 8):
+        rid, uids = open_room(service, count=count, switchers=2)
+        choose(service, rid, {uid: (0, 1) for uid in uids[1:]})
+        with pytest.raises(HTTPException) as error:
+            service.action(rid, TEACHER, "start", {})
+        assert "선호 역할" in error.value.detail  # Roles are never drawn for someone who has not picked.
+        choose(service, rid, {uids[0]: (0, 1)})
+        assert service.action(rid, TEACHER, "start", {})["room"]["phase"] == "role"
+        state = service.repository.read(rid)
+        switchers = sum(p["isSwitcher"] for p in state["privatePlayers"].values())
+        assert switchers == state["room"]["settings"]["switcherCount"] and 1 <= switchers <= max(1, count - 1)
+    rid, _ = open_room(service, count=0)
+    with pytest.raises(HTTPException) as error:
+        service.action(rid, TEACHER, "start", {})
+    assert "들어온 학생이 없어요" in error.value.detail
+
+
+def test_students_say_they_are_ready_before_the_videos(client, game):
+    service, _ = game
+    api, actor = client
+    rid, uids = open_room(service, count=4)
+    actor[0] = uids[0]
+    assert api.post(f"/api/rooms/{rid}/ready", json={}).json()["participants"][0]["ready"] is True
+    assert [p["ready"] for p in service.read(rid, TEACHER)["participants"]] == [True, False, False, False]  # Everyone in the room sees it.
+    assert api.post(f"/api/rooms/{rid}/ready", json={"ready": False}).json()["participants"][0]["ready"] is False
+    actor[0] = TEACHER
+    assert api.post(f"/api/rooms/{rid}/ready", json={}).status_code == 403
     choose(service, rid, {uid: (0, 1) for uid in uids})
+    service.action(rid, TEACHER, "start", {})
+    service.action(rid, uids[0], "ready", {"ready": True})  # Too late to matter, and harmless.
+    assert service.repository.read(rid)["participants"][uids[0]]["ready"] is False
+
+
+def test_four_to_eight_students_start_by_themselves(game):
+    service, clock = game
+    for count, started in ((3, False), (4, True), (8, True)):
+        rid, uids = open_room(service, count=count)
+        choose(service, rid, {uid: (0, 1) for uid in uids})
+        assert bool(service.repository.read(rid)["room"]["phaseEndsAt"]) is started
     with pytest.raises(HTTPException) as error:
-        service.action(rid, TEACHER, "start", {})
-    assert "6~8명" in error.value.detail
-    code = service.repository.read(rid)["room"]["code"]
-    for uid in STUDENTS[5:8]:
-        service.join(uid, {"nickname": f"추가{uid}", "code": code})
-    with pytest.raises(HTTPException) as error:
-        service.join("late", {"nickname": "아홉번째", "code": code})
+        service.join("late", {"nickname": "아홉번째", "code": service.repository.read(rid)["room"]["code"]})
     assert "최대 8명" in error.value.detail
-    with pytest.raises(HTTPException) as error:
-        service.action(rid, TEACHER, "start", {})
-    assert "선호 역할" in error.value.detail
-    choose(service, rid, {uid: (2, 3) for uid in STUDENTS[5:8]})
-    assert service.action(rid, TEACHER, "start", {})["room"]["phase"] == "role"
+
+
+@pytest.mark.parametrize("phase", ["lobby", "role", "statement", "event", "deduce", "vote"])
+@pytest.mark.parametrize("paused", [False, True])
+def test_the_teacher_can_end_at_any_moment_and_only_questions_and_answers_count(game, phase, paused):
+    service, _ = game
+    rid, uids = open_room(service) if phase == "lobby" else started_room(service)
+    if phase not in ("lobby", "role"):
+        to_phase(service, rid, phase)
+    if phase == "event":
+        service.transcriber = lambda audio, mime: "그렇게 생각한 이유가 무엇인가요?"
+        version = service.action(rid, uids[0], "mic-on", {"kind": "question"})["room"]["phaseVersion"]
+        service.speech(rid, uids[0], {"audio": "QUJD", "mimeType": "audio/wav", "phaseVersion": version})
+    if phase == "vote":
+        private = service.repository.read(rid)["privatePlayers"]
+        switcher = next(u for u in uids if private[u]["isSwitcher"])
+        service.action(rid, next(u for u in uids if u != switcher), "vote", {"targets": [switcher]})
+    if paused:
+        service.action(rid, TEACHER, "pause", {})
+    service.action(rid, TEACHER, "end", {})
+    service.action(rid, TEACHER, "end", {})  # A second press changes nothing.
+    state = service.repository.read(rid)
+    assert state["room"]["phase"] == "ended" and state["room"]["endedAt"] and not state["room"]["paused"]
+    assert not state["rounds"].get("reveal")
+    points = {uid: p["points"] for uid, p in state["participants"].items()}
+    assert points == {uid: 1 if phase == "event" and uid == uids[0] else 0 for uid in uids}
+    assert all(p["score"]["guess"] == p["score"]["hide"] == 0 for p in state["participants"].values())
 
 
 def test_preferences_must_be_two_different_roles_of_this_topic(client, game):
@@ -177,6 +230,19 @@ def test_teacher_can_tune_phase_seconds_and_remove_students_in_lobby(game):
         service.action(rid, TEACHER, "kick", {"targetUid": rest[0]})
 
 
+def test_a_student_on_a_kakao_signed_in_device_can_be_voted_for(client, game):
+    service, _ = game
+    api, actor = client
+    rid, uids = open_room(service, count=3)
+    service.join("kakao:4242", {"nickname": "카카오학생", "code": service.repository.read(rid)["room"]["code"]})
+    choose(service, rid, {uid: (0, 1) for uid in [*uids, "kakao:4242"]})
+    service.action(rid, TEACHER, "start", {})
+    to_phase(service, rid, "vote")
+    actor[0] = uids[0]
+    assert api.post(f"/api/rooms/{rid}/vote", json={"targets": ["kakao:4242"]}).status_code == 200
+    assert service.repository.read(rid)["votes"][uids[0]] == ["kakao:4242"]
+
+
 def test_vote_rules(game):
     service, _ = game
     rid, uids = started_room(service)
@@ -230,13 +296,77 @@ def test_vote_tie_is_reported_without_inventing_a_winner(game):
     assert reveal["topVoted"] == [] and sorted(reveal["tiedUids"]) == sorted(uids[:2])
 
 
+def _vote_and_reveal(service, rid, plan):
+    for voter, target in plan.items():
+        service.action(rid, voter, "vote", {"targets": [target]})
+    service.action(rid, TEACHER, "next", {})
+    state = service.repository.read(rid)
+    return state, {uid: p["score"] for uid, p in state["participants"].items()}
+
+
+def test_who_named_the_switcher_gets_4_and_a_found_switcher_gets_nothing(game):
+    service, _ = game
+    rid, uids = started_room(service)
+    switcher = next(u for u, p in service.repository.read(rid)["privatePlayers"].items() if p["isSwitcher"])
+    other = next(u for u in uids if u != switcher)
+    to_phase(service, rid, "vote")
+    # Everyone but the switcher names the switcher; the switcher names someone else.
+    state, score = _vote_and_reveal(service, rid, {u: (other if u == switcher else switcher) for u in uids})
+    for uid in uids:
+        assert score[uid]["guess"] == (0 if uid == switcher else 4)
+        assert score[uid]["hide"] == 0
+        assert state["participants"][uid]["points"] == sum(score[uid].values())
+    assert state["rounds"]["reveal"]["outcome"] == "found"
+
+
+def test_a_switcher_without_the_most_votes_gets_4(game):
+    service, _ = game
+    rid, uids = started_room(service)
+    switcher = next(u for u, p in service.repository.read(rid)["privatePlayers"].items() if p["isSwitcher"])
+    decoy, helper = [u for u in uids if u != switcher][:2]
+    to_phase(service, rid, "vote")
+    plan = {u: (helper if u == decoy else decoy) for u in uids}
+    plan[helper] = switcher  # One right guess; the decoy still has the most votes.
+    state, score = _vote_and_reveal(service, rid, plan)
+    assert score[switcher]["hide"] == 4 and score[helper]["guess"] == 4
+    assert all(score[u]["guess"] == 0 for u in uids if u != helper)
+    assert state["participants"][switcher]["points"] == 4
+
+
+def test_a_switcher_tied_for_the_most_votes_did_get_the_most(game):
+    service, _ = game
+    rid, uids = started_room(service)
+    switcher = next(u for u, p in service.repository.read(rid)["privatePlayers"].items() if p["isSwitcher"])
+    rest = [u for u in uids if u != switcher]
+    to_phase(service, rid, "vote")
+    # Three for the switcher, three for rest[0].
+    plan = {switcher: rest[0], rest[0]: switcher, rest[1]: switcher, rest[2]: switcher, rest[3]: rest[0], rest[4]: rest[0]}
+    state, score = _vote_and_reveal(service, rid, plan)
+    assert state["rounds"]["reveal"]["tie"] is True
+    assert score[switcher]["hide"] == 0
+    assert [score[u]["guess"] for u in (rest[0], rest[1], rest[2])] == [4, 4, 4]
+
+
+def test_questions_and_answers_keep_their_points_after_the_reveal(game):
+    service, clock = game
+    rid, uids = started_room(service)
+    to_phase(service, rid, "event")
+    service.action(rid, uids[0], "mic-on", {"kind": "question"})
+    service.add_line(rid, TEACHER, {"text": "질문이에요"})
+    service.action(rid, uids[0], "mic-off", {})
+    to_phase(service, rid, "vote")
+    state, score = _vote_and_reveal(service, rid, {})
+    assert score[uids[0]]["question"] == 1
+
+
 def test_no_hidden_opinion_step_after_the_reveal(game):
     service, _ = game
     rid, uids = started_room(service)
     to_phase(service, rid, "reveal")
     state = service.action(rid, TEACHER, "end", {})
     assert state["room"]["phase"] == "ended"
-    for forbidden in ("reflection", "results", "initialPosition", "finalOpinion", "ratings", "score"):
+    # Game points (questions, answers, the vote) are part of the game; a grade of real opinions is not.
+    for forbidden in ("reflection", "results", "initialPosition", "finalOpinion", "ratings"):
         assert forbidden not in str(service.repository.read(rid))
 
 

@@ -1,5 +1,5 @@
 {
-  "minStudents": 6,
+  "minStudents": 4,
   "maxStudents": 8,
   "switcherCounts": [1, 2],
   "defaultSwitcherCount": 1,
@@ -13,5 +13,9 @@
   "qaSeconds": 180,
   "micSeconds": 60,
   "phaseSecondsRange": { "min": 20, "max": 900 },
-  "textLimits": { "line": 400, "nickname": 12 }
+  "textLimits": { "line": 400, "nickname": 12 },
+  "groups": { "min": 2, "max": 8 },
+  "speechPoints": { "statement": 0, "question": 1, "answer": 1, "opinion": 0, "rebuttal": 0 },
+  "votePoints": { "guess": 4, "hide": 4 },
+  "bonusSeconds": 10
 }

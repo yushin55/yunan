@@ -6,7 +6,7 @@ export function joinUrl(code: string) {
   return `${location.origin}/join?code=${code}`;
 }
 
-export default function RoomCode({ code, large = false }: { code: string; large?: boolean }) {
+export default function RoomCode({ code, large = false, label = "방 코드" }: { code: string; large?: boolean; label?: string }) {
   const [copied, setCopied] = useState(false);
   const [full, setFull] = useState(false);
   const url = joinUrl(code);
@@ -25,7 +25,7 @@ export default function RoomCode({ code, large = false }: { code: string; large?
         <QRCodeSVG value={url} size={large ? 200 : 132} bgColor="#fffaf0" fgColor="#14201c" marginSize={2} />
       </div>
       <div className="code-text">
-        <span className="eyebrow">방 코드</span>
+        <span className="eyebrow">{label}</span>
         <strong data-testid="room-code">{code}</strong>
         <span className="url">{url.replace(/^https?:\/\//, "")}</span>
         <div className="row">
@@ -38,7 +38,7 @@ export default function RoomCode({ code, large = false }: { code: string; large?
         </div>
       </div>
       {full && (
-        <div className="overlay" role="dialog" aria-modal="true" aria-label="방 코드 크게 보기" onClick={() => setFull(false)}>
+        <div className="overlay" role="dialog" aria-modal="true" aria-label={`${label} 크게 보기`} onClick={() => setFull(false)}>
           <div className="overlay-card" onClick={(e) => e.stopPropagation()}>
             <button className="icon-button close" aria-label="닫기" onClick={() => setFull(false)}>
               <X size={22} />

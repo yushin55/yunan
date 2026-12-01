@@ -51,6 +51,16 @@ export interface GameSettings {
   phaseSeconds: Record<TimedPhase, number>;
   /** How long one person can hold the microphone on the open floor (questions, answers, rebuttals). */
   micSeconds: number;
+  /** "typed": the speaker's words are written down by the speaker, nothing is recorded. Missing means "voice". */
+  capture?: "voice" | "typed";
+}
+
+/** A room that is one group of a class (several groups in one lesson). */
+export interface GroupInfo {
+  classId: string;
+  classCode: string;
+  index: number;
+  name: string;
 }
 
 /** Whose turn it is during the statements. `phaseEndsAt` is the deadline of this turn. */
@@ -88,7 +98,7 @@ export interface Room {
   maxStudents: number;
   topicId: string;
   topic: Topic;
-  /** Shared with everyone only from the reveal on. Before that the card is in `me.event` / `host.event`. */
+  /** The event card, shared with everyone (switchers too) from the event phase on. */
   event: EventCard | null;
   turn: Turn | null;
   floor: Floor | null;
@@ -97,6 +107,10 @@ export interface Room {
   endedAt: number | null;
   /** Real rooms: the teacher takes the class through the videos together. Practice rooms have none and go at their own pace. */
   intro?: Intro;
+  /** Set when this room is one group of a class. */
+  group?: GroupInfo;
+  /** The last tap on the AI moderator: who added how many seconds, when. */
+  bonus?: { uid: string; seconds: number; at: number } | null;
 }
 
 export type IntroStep = "waiting" | "briefing" | "rules" | "roles";
@@ -116,9 +130,28 @@ export interface Participant {
   seat: number;
   joinedAt: number;
   connectedAt: number;
+  /** Pressed 준비 before the videos. Missing in practice and in older rooms. */
+  ready?: boolean;
   prefsDone: boolean;
   submitted: string[];
   roleId?: string;
+  /** Total score: the parts in `score` added up. */
+  points?: number;
+  /** One point per question and per answer that reached the record; from the reveal on, the vote's points. */
+  score?: Score;
+  /** How many times they have spoken so far. */
+  spoke?: number;
+  /** Used their one tap on the AI moderator for 10 more seconds. */
+  timeAdded?: boolean;
+}
+
+export interface Score {
+  question: number;
+  answer: number;
+  /** Naming a switcher in the vote. */
+  guess: number;
+  /** A switcher who did not get the most votes. */
+  hide: number;
 }
 
 /** A stretch of speech, written down. Each turn can have several. */
@@ -136,6 +169,13 @@ export interface TranscriptLine {
   at: number;
   viaTeacher?: boolean;
   editedAt?: number;
+  /** Question lines: whether the words really ask something about the game. Only then do they earn the point. */
+  asked?: boolean;
+  askedWhy?: "not_question" | "off_topic";
+  /** The teacher decided, not the check. */
+  askedBy?: "teacher";
+  /** The AI's one-line summary of the question. */
+  gist?: string;
 }
 
 export interface DiscussionSummary {
@@ -158,6 +198,8 @@ export interface Reveal {
   tie: boolean;
   outcome: "found" | "partial" | "missed" | "tie" | "no_votes";
   ballots: { uid: string; voted: boolean; targets: string[]; correct: number }[];
+  /** What the vote earned each person. Missing on games played before scoring. */
+  points?: { uid: string; guess: number; hide: number }[];
 }
 
 export interface Rounds {
@@ -174,7 +216,7 @@ export interface Me {
   isSwitcher: boolean | null;
   preferenceRank: 1 | 2 | null;
   vote: string[] | null;
-  /** From the event phase: the card, or null for a role switcher, who plays without it. */
+  /** From the event phase: the card (everyone gets it, switchers too). */
   event?: EventCard | null;
 }
 
@@ -217,5 +259,35 @@ export interface TopicCatalog {
     micSeconds: number;
     phaseSecondsRange: { min: number; max: number };
     textLimits: { line: number; nickname: number };
+    groups?: { min: number; max: number };
+    speechPoints?: Partial<Record<SpeechKind, number>>;
+    votePoints?: { guess: number; hide: number };
+    bonusSeconds?: number;
   };
+}
+
+export interface ClassGroup {
+  index: number;
+  name: string;
+  roomId: string;
+  code: string;
+  phase: Phase;
+  count: number;
+  max: number;
+}
+
+/** The teacher's view of a class: which rooms are its groups. */
+export interface ClassSnapshot {
+  class: { classId: string; code: string; hostUid: string; topicId: string; title: string; createdAt: number; groups: { index: number; name: string; roomId: string; code: string }[] };
+  groups: ClassGroup[];
+  serverNow: number;
+  results?: { index: number; name: string; ok: boolean; error?: string }[];
+}
+
+/** What a student sees after typing a class code. */
+export interface ClassLookup {
+  classId: string;
+  title: string;
+  groups: { index: number; name: string; count: number; max: number; phase: Phase }[];
+  joined: number | null;
 }

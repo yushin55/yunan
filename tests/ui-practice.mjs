@@ -51,6 +51,8 @@ async function play(label, options) {
   const context = await browser.newContext(options);
   await noWebFonts(context);
   const page = await context.newPage();
+  // On entering a room the microphone's permission is offered first; these tests keep the in-game ask.
+  await page.addLocatorHandler(page.getByTestId('mic-prep'), () => page.getByTestId('mic-prep-later').click());
   // A stand-in for the browser's speech recognition, which headless Chromium does not have.
   await page.addInitScript(() => {
     class FakeRecognition {
@@ -72,6 +74,8 @@ async function play(label, options) {
     if (/:(8000|8080|9099)\/|identitytoolkit|firestore\.googleapis/.test(r.url())) errors.push(`network: ${r.url()}`);
   });
   const title = page.getByTestId('phase-pill');
+  // What the shared record holds (with the 3D table on, statements are cards on the table, not a list).
+  const record = () => page.evaluate(() => JSON.parse(localStorage.getItem('bridge.practice')).snapshot.rounds.transcript.map((l) => l.text).join(' '));
   // A name plate that is on screen right now (plates outside the view are hidden).
   const plate = () => page.locator('.table-label[style*="opacity: 1"]').first();
 
@@ -92,27 +96,14 @@ async function play(label, options) {
   await expect(page.getByTestId('flow-overlay')).toBeVisible();
 
   await expect(title).toContainText('대기실');
-  await expect(page.getByTestId('practice-start')).toHaveCount(0); // Start appears once roles are picked.
   await expect(page.getByTestId('briefing-done')).toBeDisabled(); // Roles come after the briefing.
   await page.screenshot({ path: `artifacts/practice-${label}-lobby.png` });
   await brief(page);
   await page.screenshot({ path: `artifacts/practice-${label}-wardrobe.png` });
   await expect(page.getByTestId('wardrobe-submit')).toBeInViewport(); // No scrolling to reach it.
+  // The game starts by itself once roles are picked; the clocks are made long first (see longTimers).
   await pickRoles(page, [0, 1]);
-  await expect(page.getByTestId('practice-start')).toBeInViewport();
   await longTimers(page);
-  await expect(page.getByTestId('practice-start')).toBeInViewport();
-  await page.getByTestId('practice-view-toggle').click();
-  await expect(page.getByTestId('participant-row')).toHaveCount(6);
-  await expect(page.getByTestId('room-code')).toHaveCount(0);
-  await page.getByRole('tab', { name: '주제와 설정' }).click(); // Topic and settings have their own section.
-  await expect(page.getByRole('button', { name: '주제 바꾸기' })).toBeDisabled();
-  await expect(page.getByRole('spinbutton').first()).toBeDisabled();
-  await page.screenshot({ path: `artifacts/practice-${label}-teacher-lobby.png` });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-  await page.getByTestId('practice-view-toggle').click();
-  await page.screenshot({ path: `artifacts/practice-${label}-ready.png` });
-  await page.getByTestId('practice-start').click();
 
   await expect(title).toContainText('역할 확인');
   await expect(page.getByTestId('table-view')).toBeVisible();
@@ -157,7 +148,9 @@ async function play(label, options) {
   await expect(page.getByTestId('floor-card')).toBeVisible();
   await expect(page.locator('textarea')).toHaveCount(1);
   await expect(page.getByTestId('line-input')).toHaveCount(0);
-  await expect(page.getByTestId('statement-item')).toHaveCount(6); // One card per person.
+  // One card per person: on the table, or in the list when the table is off.
+  if (await page.getByTestId('table-view').count()) await expect(page.locator('.table-label')).toHaveCount(5);
+  else await expect(page.getByTestId('statement-item')).toHaveCount(6);
 
   // The memo: typing "z" in it must not switch on the microphone, and it stays on this device.
   await page.locator('#memo-text').fill('도윤 말이 조금 이상해');
@@ -189,8 +182,8 @@ async function play(label, options) {
   await page.evaluate(() => window.__speech.say('닥쳐 다 틀렸어'));
   // What the microphone hears is written down under my name.
   await page.evaluate(() => window.__speech.say('저는 제 역할로서 학생의 사생활도 함께 지켜야 한다고 생각합니다'));
-  await expect(page.getByTestId('statement-list')).toContainText('사생활도 함께');
-  await expect(page.getByTestId('statement-list')).not.toContainText('닥쳐');
+  await expect.poll(record).toContain('사생활도 함께');
+  expect(await record()).not.toContain('닥쳐');
   await page.waitForTimeout(600);
   await page.screenshot({ path: `artifacts/practice-${label}-mic-on.png` });
   // Pressing again ends the turn. Words the recognizer only hands over afterwards still count as mine.
@@ -198,10 +191,13 @@ async function play(label, options) {
   await expect(mic).toHaveAttribute('data-live', 'false');
   await expect(page.getByTestId('end-turn')).toHaveCount(0);
   await page.evaluate(() => window.__speech.say('마지막 한마디도 제 발표입니다'));
-  await expect(page.getByTestId('statement-list')).toContainText('마지막 한마디');
+  await expect.poll(record).toContain('마지막 한마디');
 
+  await expect(page.getByTestId('mic-question')).toBeVisible({ timeout: 60000 }); // Questions about the statements.
+  await expect(title).toContainText('입장 발표');
+  await page.getByTestId('practice-next').click();
   await expect(title).toContainText('사건 발생', { timeout: 60000 });
-  await expect(page.locator('.event-card')).toBeVisible();
+  await expect(page.locator('.event-card').first()).toBeVisible();
   // Questions wait until everyone (the partners too) has read the event card.
   await expect(page.getByTestId('mic-question')).toBeDisabled();
   await page.getByTestId('event-read').click();
@@ -216,8 +212,8 @@ async function play(label, options) {
   await page.keyboard.press('x');
   await expect(mic).toHaveAttribute('data-live', 'false');
   await page.screenshot({ path: `artifacts/practice-${label}-locked.png` });
-  await expect(page.getByTestId('exchange-row').last()).toContainText(/질문|답변/);
-  await expect(page.getByTestId('table-bubble').or(page.locator('.exchange-row'))).not.toHaveCount(0);
+  await expect(page.getByTestId('question').first()).toBeVisible(); // What the partners asked.
+  await expect(page.getByTestId('table-bubble').or(page.getByTestId('question'))).not.toHaveCount(0);
 
   // From here on the partners stay quiet, so the microphone is free whenever this test wants it.
   await expect(page.getByTestId('mic-question')).toBeEnabled({ timeout: 30000 });
@@ -235,8 +231,8 @@ async function play(label, options) {
   await expect(mic).toHaveAttribute('data-live', 'true');
   await expect(page.getByTestId('mic-answer')).toBeDisabled(); // My own second button waits too.
   await page.evaluate(() => window.__speech.say('급한 연락은 어떻게 하면 좋을까요'));
-  await expect(page.getByTestId('exchange-row').last()).toContainText('나 질문');
-  await expect(page.getByTestId('exchange-row').last()).toContainText('급한 연락은');
+  await expect(page.getByTestId('question').last()).toContainText('급한 연락은');
+  await expect(page.getByTestId('question').last()).toContainText('· 나');
   await press('question', 'z');
   await expect(mic).toHaveAttribute('data-live', 'false');
   // An answer, on the other control.
@@ -244,7 +240,7 @@ async function play(label, options) {
   await press('answer', 'x');
   await expect(mic).toHaveAttribute('data-live', 'true');
   await page.evaluate(() => window.__speech.say('담임 선생님께 먼저 연락하면 됩니다'));
-  await expect(page.getByTestId('exchange-row').last()).toContainText('나 답변');
+  await expect(page.getByTestId('question').last().locator('.question-replies')).toContainText('A. 나 담임 선생님께');
   await page.waitForTimeout(600);
   await page.screenshot({ path: `artifacts/practice-${label}-event.png` });
   await press('answer', 'x');
@@ -269,49 +265,52 @@ async function play(label, options) {
   }
 
   // The time limit switches the microphone off by itself and frees it for the next person.
-  await page.evaluate(() => {
-    const state = JSON.parse(localStorage.getItem('bridge.practice'));
-    state.snapshot.room.settings.micSeconds = 3;
-    localStorage.setItem('bridge.practice', JSON.stringify(state));
-  });
-  await page.reload();
-  await expect(page.getByTestId('mic-question')).toBeEnabled();
+  // The page saves its own state every half second, which can land just after this write: retry until it holds.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await page.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem('bridge.practice'));
+      state.snapshot.room.settings.micSeconds = 8;
+      localStorage.setItem('bridge.practice', JSON.stringify(state));
+    });
+    await page.reload();
+    await expect(page.getByTestId('mic-question')).toBeEnabled();
+    if ((await page.evaluate(() => JSON.parse(localStorage.getItem('bridge.practice')).snapshot.room.settings.micSeconds)) === 8) break;
+  }
   await press('question', 'z');
   await expect(mic).toHaveAttribute('data-live', 'true');
   await expect(page.getByTestId('mic-remaining')).toContainText('00:0');
-  await expect(mic).toHaveAttribute('data-live', 'false', { timeout: 6000 });
+  // Eight seconds (short enough to show 00:0x, long enough to see it on a busy machine drawing the 3D table in software).
+  await expect(mic).toHaveAttribute('data-live', 'false', { timeout: 20000 });
   await expect(page.getByTestId('mic-question')).toBeEnabled();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('bridge.practice')).snapshot.room.floor)).toBeNull();
 
-  // The hand on the table: a card per person, and pressing one holds it up to read.
+  // The hand at the table: a card per person; pressing one lifts it to read, and it can be put down again.
   if (await page.getByTestId('table-view').count()) {
-    const scene = page.locator('.immersive-scene');
-    const box = await scene.boundingBox();
-    await expect(scene).toHaveAttribute('data-reading', 'false');
+    await expect(page.getByTestId('table-card').first()).toBeVisible();
     await page.waitForTimeout(800);
     await page.screenshot({ path: `artifacts/practice-${label}-hand.png` });
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.7);
-    await expect(scene).toHaveAttribute('data-reading', 'true');
-    await page.waitForTimeout(1500);
+    await page.getByTestId('table-card').first().click();
+    await expect(page.getByTestId('card-peek')).toBeVisible();
     await page.screenshot({ path: `artifacts/practice-${label}-card-read.png` });
-    await page.keyboard.press('Escape');
-    await expect(scene).toHaveAttribute('data-reading', 'false');
+    await page.getByRole('button', { name: '카드 내려놓기' }).click();
+    await expect(page.getByTestId('card-peek')).toHaveCount(0);
   }
 
   // The shared screen runs the same discussion.
   await page.getByTestId('practice-view-toggle').click();
-  await expect(page.getByTestId('speaker-stage')).toBeVisible();
-  await expect(page.getByTestId('speaker-stage')).toBeVisible();
-  await expect(page.getByTestId('call-speaker')).toHaveCount(0); // The floor is open: nobody to call on.
+  // The floor is open and free: nobody to show or call on, and no empty box where the speaker would be.
+  await expect(page.locator('.teacher-room')).toBeVisible();
+  await expect(page.getByTestId('speaker-stage')).toHaveCount(0);
+  await expect(page.getByTestId('call-speaker')).toHaveCount(0);
   await expect(page.getByTestId('participant-row')).toHaveCount(6);
-  await expect(page.locator('body')).not.toContainText('당신은 역할 전환자');
+  await expect(page.locator('body')).not.toContainText(/전환자예요|일반 참가자예요/);
   await expect(page.getByTestId('transcript-turn').first()).toBeVisible();
-  await expect(page.locator('.transcript-phase').first()).toHaveText('입장 발표'); // The record is grouped by phase.
+  await expect(page.getByTestId('transcript-tab-qa')).toHaveAttribute('aria-selected', 'true'); // Statements and questions are two tabs; questions now.
   await expect(page.locator('.transcript .turn-kind').first()).toHaveText(/질문|답변/);
-  // No statement list, discussion summary, or phase progress strip here.
+  // No statement list or discussion summary here; a participation bar instead.
   await expect(page.getByTestId('summary-board')).toHaveCount(0);
   await expect(page.getByTestId('statement-list')).toHaveCount(0);
-  await expect(page.getByTestId('live-progress')).toHaveCount(0);
+  await expect(page.getByTestId('live-progress')).toContainText('명 참여'); // How many have spoken so far.
   await expect(page.getByTestId('live-status')).toHaveCount(6);
   await page.screenshot({ path: `artifacts/practice-${label}-teacher-event.png`, fullPage: true });
   // Recognition mistakes can be fixed or deleted.
@@ -322,48 +321,48 @@ async function play(label, options) {
   await expect(page.getByTestId('transcript-line').first()).toContainText('선생님이 고친 문장입니다');
   await page.getByTestId('transcript-line').first().getByRole('button', { name: '이 발언 지우기' }).click();
   await expect(page.locator('.transcript')).not.toContainText('선생님이 고친 문장입니다');
+  // The held line waits in the side panel (folded away on a phone); the badge opens it.
+  await page.getByTestId('review-badge').click();
   await page.getByTestId('moderation-toggle').click();
   await expect(page.getByTestId('moderation-entry')).toHaveCount(1);
   await expect(page.getByRole('button', { name: '문제없음 · 그대로 공개' })).toBeDisabled();
   await page.getByTestId('moderation-toggle').click();
+  await page.getByTestId('memo-toggle').click(); // Fold the side panel away again.
+  await expect(page.locator('.teacher-side.open')).toHaveCount(0);
   // Classroom display: no teacher panels, only a count of what needs a look.
   await page.getByTestId('present-toggle').click();
   await expect(page.locator('.teacher-side')).toBeHidden();
   await expect(page.getByTestId('review-badge')).toContainText('1');
   await page.screenshot({ path: `artifacts/practice-${label}-classroom.png`, fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-  await page.getByTestId('present-toggle').click();
+  await page.getByTestId('class-screen').getByRole('button', { name: '교실 화면 닫기' }).click();
   await page.getByTestId('practice-view-toggle').click();
 
   if (page.viewportSize().width >= 1000) {
+    // Without the 3D table the same things sit in plain panels: the statements as a list, the questions, my memo.
     await page.locator('.table-toggle').click();
-    await expect(page.locator('.speaking-memo .notes')).toBeInViewport();
-    await expect(page.getByTestId('memo-pad')).toBeInViewport();
+    await expect(page.getByTestId('table-view')).toHaveCount(0);
+    await expect(page.getByTestId('statement-item')).toHaveCount(6);
+    await expect(page.getByTestId('question-list')).toContainText('급한 연락은');
+    await expect(page.getByTestId('memo-pad')).toBeVisible();
     await page.screenshot({ path: `artifacts/practice-${label}-table-off.png` });
-    // The full record stays one fold away. Phases read left to right, even before a phase has anything in it.
-    await page.locator('.memo-fold summary').click();
-    const columns = page.locator('.speaking-memo .transcript-phase');
-    await expect(columns).toHaveText(['입장 발표', '사건·질문', '반론']);
-    const [first, second, third] = await Promise.all([0, 1, 2].map(async (i) => (await columns.nth(i).boundingBox()).x));
-    expect(first).toBeLessThan(second);
-    expect(second).toBeLessThan(third);
-    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
-    await page.locator('.memo-fold summary').click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await page.locator('.table-toggle').click();
     await expect(page.getByTestId('table-view')).toBeVisible();
   }
   await page.getByTestId('practice-next').click();
   await expect(title).toContainText('최후 추론');
   await expect(page.getByTestId('mic-opinion')).toContainText('의견 말하기');
-  await expect(page.getByTestId('mic-answer')).toContainText('답변하기');
+  await expect(page.getByTestId('mic-answer')).toHaveCount(0); // Nobody answers here.
   await page.getByTestId('practice-next').click();
 
   await expect(title).toContainText('투표');
   await plate().getByRole('button').click(); // Picking at the table selects the candidate.
-  await expect(page.locator('.candidate.picked')).toHaveCount(1);
-  await page.getByRole('button', { name: '이대로 투표하기' }).click();
+  await expect(page.getByTestId('vote-pointed')).toContainText('투표:'); // At the table there is no candidate list: the plate picks.
+  await expect(page.getByTestId('vote-done')).toBeVisible(); // A pick is saved as it is made.
+  await page.getByTestId('practice-next').click(); // Votes can change until the clock runs out; close it now.
   await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 20000 });
-  await expect(page.locator('.switcher-name strong')).toHaveCount(1);
+  await expect(page.getByTestId('reveal-switcher')).toHaveCount(1);
   await expect(page.locator('body')).not.toContainText(/1순위|2순위|최종 의견|진짜 의견/);
   await page.screenshot({ path: `artifacts/practice-${label}-reveal.png` });
 
@@ -391,6 +390,8 @@ async function teacherEntry() {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await noWebFonts(context);
   const page = await context.newPage();
+  // On entering a room the microphone's permission is offered first; these tests keep the in-game ask.
+  await page.addLocatorHandler(page.getByTestId('mic-prep'), () => page.getByTestId('mic-prep-later').click());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('request', (r) => {
@@ -403,6 +404,12 @@ async function teacherEntry() {
   await expect(page.locator('.teacher-room')).toBeVisible();
   await expect(page.getByTestId('start-game')).toBeDisabled();
   await expect(page.getByTestId('participant-row')).toHaveCount(6);
+  await expect(page.getByTestId('room-code')).toHaveCount(0);
+  await page.getByRole('tab', { name: '주제와 설정' }).click(); // Topic and settings have their own section.
+  await expect(page.getByRole('button', { name: '주제 바꾸기' })).toBeDisabled();
+  await expect(page.getByRole('spinbutton').first()).toBeDisabled();
+  await page.screenshot({ path: 'artifacts/practice-teacher-lobby.png' });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await expect(page.locator('body')).not.toHaveClass(/flow-open/);
   // The teacher screen keeps only what is needed to run the game: no guide, no 3D table.
   await expect(page.locator('.guide')).toHaveCount(0);

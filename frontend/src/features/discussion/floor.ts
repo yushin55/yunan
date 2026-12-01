@@ -65,6 +65,8 @@ export interface ExchangeRow {
   text: string;
   /** Said by the person holding the microphone now, and not written down yet. */
   pending?: boolean;
+  /** A question in one line, once the AI has summed it up. */
+  gist?: string;
   /** Asked about the statements (statement phase) or about the event. */
   phase: Phase;
 }
@@ -75,8 +77,10 @@ export function exchangeRows(lines: TranscriptLine[], floor: Floor | null, phase
   for (const line of lines) {
     if (line.kind === "statement") continue;
     const last = rows.at(-1);
-    if (last?.key === line.turn) last.text += ` ${line.text}`;
-    else rows.push({ key: line.turn, uid: line.uid, kind: line.kind, text: line.text, phase: line.phase });
+    if (last?.key === line.turn) {
+      last.text += ` ${line.text}`;
+      last.gist = line.gist ?? last.gist; // Each covers the whole turn so far.
+    } else rows.push({ key: line.turn, uid: line.uid, kind: line.kind, text: line.text, phase: line.phase, gist: line.gist });
   }
   if (floor && floor.kind !== "statement" && !rows.some((row) => row.key === floor.version)) rows.push({ key: floor.version, uid: floor.uid, kind: floor.kind, text: "", pending: true, phase: phaseNow });
   return rows;

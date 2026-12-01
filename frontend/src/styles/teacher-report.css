@@ -237,7 +237,20 @@
 .history-empty svg { color: var(--gold); margin-bottom: 8px; }
 .history-empty-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 
-/* Saved result page */
+/* Saved result page: an ordinary page that scrolls, not the one-screen teacher room. */
+.teacher-room.history-result { display: block; height: auto; overflow: visible; }
+.history-result .teacher-grid { align-items: start; }
+.history-side { min-width: 0; display: grid; gap: 14px; }
+.history-result .teacher-main > .panel, .history-result .teacher-main > p { margin-bottom: 14px; }
+.student-records > p { margin: 0 0 8px; }
+.student-records details { border-top: 1px solid var(--line); }
+.student-records summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 10px 0; cursor: pointer; }
+.student-counts { margin-left: auto; display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--muted); font-size: 0.9rem; }
+.student-counts b { color: var(--text); font-variant-numeric: tabular-nums; }
+.student-points b { color: var(--gold); }
+.student-lines { list-style: none; margin: 0 0 12px; padding: 0 0 0 12px; display: grid; gap: 8px; border-left: 2px solid var(--line); }
+.student-lines p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.not-asked { color: var(--amber); font-style: normal; font-size: 0.85rem; }
 .history-result .teacher-top .button { text-decoration: none; }
 .history-head { margin: 4px 0 18px; }
 .history-head h1 { font-family: var(--serif); font-size: 1.7rem; margin: 2px 0 4px; }

@@ -1,9 +1,10 @@
 // Offline practice: one player plus five computer partners, kept in this browser only.
 // Mirrors the server's phases, turns and rules; the real game never uses this code.
 import topicData from "../../data/practiceTopics.json";
-import type { DiscussionSummary, EventCard, HostState, ModerationEntry, Participant, Phase, Room, Snapshot, SpeakingPhase, SpeechKind, Topic, TranscriptLine } from "../../types/game";
-import { answerLine, defenseLine, opinionLine, responseLine, statementGist, statementLine } from "./lines";
-import { assignRoles, buildReveal, pick, practiceCheck, shuffle, type Assigned } from "./rules";
+import type { DiscussionSummary, EventCard, GroupInfo, HostState, ModerationEntry, Participant, Phase, Room, Snapshot, SpeakingPhase, SpeechKind, Topic, TranscriptLine } from "../../types/game";
+import { inQuestionTime } from "../game/phases";
+import { answerLine, opinionLine, responseLine, statementGist, statementLine } from "./lines";
+import { assignRoles, buildReveal, looksLikeQuestion, pick, practiceCheck, shuffle, votePoints, type Assigned } from "./rules";
 
 interface FullTopic extends Topic {
   events: EventCard[];
@@ -31,10 +32,16 @@ export interface PracticeState {
 export const TOPICS = topicData as FullTopic[];
 export const ME = "me";
 const BOTS = ["하늘", "도윤", "서연", "지우", "민준"];
+/** Names for the computer players of the other groups in a practice class (six each, up to four groups). */
+export const MORE_NAMES = ["예준", "하윤", "시우", "수아", "주원", "지아", "은우", "서윤", "건우", "하린", "선우", "채원", "유준", "지민", "현우", "다은", "승민", "소율"];
+/** As in game_config.json: one point for each question and each answer that reaches the shared record. */
+const SPEECH_POINTS: Partial<Record<SpeechKind, number>> = { question: 1, answer: 1 };
+/** As in game_config.json: what one tap on the AI moderator adds in question time. */
+const BONUS_SECONDS = 10;
 // No rebuttal phase: the question-and-answer time is longer instead. Before the vote, the last reasoning.
 const ORDER: Phase[] = ["lobby", "role", "statement", "event", "deduce", "vote", "reveal", "ended"];
 const TIMED = ["role", "statement", "event", "deduce", "vote"];
-const MIC_KINDS: Partial<Record<Phase, SpeechKind[]>> = { statement: ["statement"], event: ["question", "answer"], deduce: ["opinion", "answer"] };
+const MIC_KINDS: Partial<Record<Phase, SpeechKind[]>> = { statement: ["statement"], event: ["question", "answer"], deduce: ["opinion"] };
 // Shorter than a real class (partners answer in seconds), but each turn is as long as on the server.
 const SECONDS = { role: 20, statement: 60, event: 210, rebuttal: 20, deduce: 120, vote: 20 };
 const MIC_SECONDS = 60;
@@ -49,17 +56,30 @@ function publicTopic(t: FullTopic): Topic {
   return { topicId: t.topicId, title: t.title, shortTitle: t.shortTitle, situation: t.situation, version: t.version, isHypothetical: t.isHypothetical, roles: t.roles, questionPrompts: t.questionPrompts, briefing: t.briefing };
 }
 
-export function createPractice(nickname: string, topicId: string | null, now = Date.now()): PracticeState {
+/**
+ * A group of a practice class: `names` are its computer players. Without the player (`player: false`)
+ * all six seats are computer players, and the group plays itself once it is started.
+ */
+export interface PracticeGroup {
+  group: GroupInfo;
+  player: boolean;
+  names: string[];
+}
+
+export function createPractice(nickname: string, topicId: string | null, now = Date.now(), seating?: PracticeGroup): PracticeState {
   const topic = TOPICS.find((t) => t.topicId === topicId) ?? pick(TOPICS, rng);
   const roleIds = topic.roles.map((r) => r.id);
-  const participant = (uid: string, name: string, seat: number): Participant => ({ uid, nickname: name, seat, joinedAt: now, connectedAt: now, prefsDone: uid !== ME, submitted: [] });
-  const seats = shuffle([ME, ...BOTS.map((_, i) => `bot${i}`)], rng);
-  const name = (uid: string) => (uid === ME ? nickname : BOTS[Number(uid.slice(3))]);
+  const participant = (uid: string, name: string, seat: number): Participant => ({ uid, nickname: name, seat, joinedAt: now, connectedAt: now, prefsDone: uid !== ME, submitted: [], points: 0, spoke: 0 });
+  const names = seating?.names ?? BOTS;
+  const player = seating?.player ?? true;
+  const botSeats = names.slice(0, player ? 5 : 6).map((_, i) => `bot${i}`);
+  const seats = shuffle(player ? [ME, ...botSeats] : botSeats, rng);
+  const name = (uid: string) => (uid === ME ? nickname : names[Number(uid.slice(3))]);
   const prefs: Record<string, [string, string]> = {};
   for (const uid of seats) if (uid !== ME) prefs[uid] = shuffle(roleIds, rng).slice(0, 2) as [string, string];
   const room: Room = {
-    roomId: "practice", code: "연습", hostUid: "practice-teacher", phase: "lobby", phaseVersion: 0, phaseEndsAt: null, paused: false, pausedRemainingMs: null,
-    participantCount: 6, minStudents: 6, maxStudents: 8, topicId: topic.topicId, topic: publicTopic(topic), event: null, turn: null, floor: null,
+    roomId: seating ? `practice-${seating.group.index}` : "practice", code: "연습", group: seating?.group, hostUid: "practice-teacher", phase: "lobby", phaseVersion: 0, phaseEndsAt: null, paused: false, pausedRemainingMs: null,
+    participantCount: 6, minStudents: 4, maxStudents: 8, topicId: topic.topicId, topic: publicTopic(topic), event: null, turn: null, floor: null,
     settings: { switcherCount: 1, phaseSeconds: SECONDS, micSeconds: MIC_SECONDS }, createdAt: now, endedAt: null,
   };
   return {
@@ -82,6 +102,33 @@ export function teacherSnapshot(s: PracticeState): Snapshot {
   // As on the server, the teacher holds the event card from the event phase on.
   const event = ORDER.indexOf(room.phase) >= ORDER.indexOf("event") ? s.eventCard : null;
   return { viewer: "host", room, participants, rounds, host: { uid: room.hostUid, teacherGuide: topicOf(s).teacherGuide, moderation: s.moderation, event } };
+}
+
+/** False for a group of a practice class where only computer players sit. */
+export const hasPlayer = (s: PracticeState) => s.snapshot.participants.some((p) => p.uid === ME);
+
+/**
+ * As on the server (scoring.py): every time someone's words reach the shared record (one statement turn,
+ * or one press of the microphone) it counts once; questions and answers earn a point each. Lines are
+ * counted per turn, so one long answer written down in several lines still counts once; held-back lines
+ * earn nothing, deleted ones take it back. From the reveal on, the vote's points are added.
+ */
+function recountPoints(s: PracticeState) {
+  const turns = new Map<string, TranscriptLine>();
+  const asked = new Set(s.snapshot.rounds.transcript.filter((l) => l.asked !== false).map((l) => `${l.uid}|${l.turn}`));
+  for (const line of s.snapshot.rounds.transcript) if (!turns.has(`${line.uid}|${line.turn}`)) turns.set(`${line.uid}|${line.turn}`, line);
+  for (const p of s.snapshot.participants) Object.assign(p, { spoke: 0, score: { question: 0, answer: 0, guess: 0, hide: 0 } });
+  for (const line of turns.values()) {
+    const p = s.snapshot.participants.find((q) => q.uid === line.uid);
+    if (!p) continue;
+    p.spoke = (p.spoke ?? 0) + 1;
+    if (line.kind === "answer" || (line.kind === "question" && asked.has(`${line.uid}|${line.turn}`))) p.score![line.kind] += SPEECH_POINTS[line.kind] ?? 0;
+  }
+  for (const row of s.snapshot.rounds.reveal?.points ?? []) {
+    const p = s.snapshot.participants.find((q) => q.uid === row.uid);
+    if (p) Object.assign(p.score!, { guess: row.guess, hide: row.hide });
+  }
+  for (const p of s.snapshot.participants) p.points = p.score!.question + p.score!.answer + p.score!.guess + p.score!.hide;
 }
 
 const roleOf = (s: PracticeState, uid: string) => s.snapshot.room.topic.roles.find((r) => r.id === s.assigned[uid]?.roleId);
@@ -185,10 +232,15 @@ function nextTurn(s: PracticeState, now: number) {
 function finishPhase(s: PracticeState, now: number) {
   const room = s.snapshot.room;
   if (room.phase === "role") for (const p of s.snapshot.participants) p.roleId = s.assigned[p.uid].roleId;
-  // As on the server: the card goes only to students who are not role switchers, and to everyone at the reveal.
-  if (room.phase === "statement") s.snapshot.me!.event = s.assigned[ME]?.isSwitcher ? null : s.eventCard;
+  // As on the server: the card goes to everyone, switchers too, when the statements end.
+  if (room.phase === "statement") {
+    s.snapshot.me!.event = s.eventCard;
+    room.event = s.eventCard;
+  }
   if (room.phase === "vote") {
-    s.snapshot.rounds.reveal = buildReveal(s.snapshot.participants.map((p) => p.uid), s.assigned, s.votes, room.settings.switcherCount);
+    const reveal = buildReveal(s.snapshot.participants.map((p) => p.uid), s.assigned, s.votes, room.settings.switcherCount);
+    s.snapshot.rounds.reveal = { ...reveal, points: votePoints(reveal) };
+    recountPoints(s);
     room.event = s.eventCard;
   }
   startPhase(s, ORDER[ORDER.indexOf(room.phase) + 1], now);
@@ -222,6 +274,8 @@ function addLine(s: PracticeState, version: number, text: string, source: Transc
   s.seq += 1;
   const id = `m${s.seq}`;
   const line: TranscriptLine = { id, uid, phase, kind, turn: version, text, source, at: now };
+  // As on the server: the question button earns a point only for words that ask something. Partners' questions are questions.
+  if (kind === "question") line.asked = uid !== ME || looksLikeQuestion(text);
   const flagged = uid === ME ? practiceCheck(text) : null;
   if (flagged) {
     s.moderation.push({ ...line, nickname: person(s, uid).nickname, status: "flagged", category: flagged.category, excerpt: flagged.excerpt, verdictSource: "rules" });
@@ -232,6 +286,7 @@ function addLine(s: PracticeState, version: number, text: string, source: Transc
   const place = lines.findIndex((l) => l.turn > version);
   lines.splice(place < 0 ? lines.length : place, 0, line);
   s.revision += 1;
+  recountPoints(s);
 }
 
 function botLine(s: PracticeState, job: PracticeState["schedule"][number]) {
@@ -243,7 +298,6 @@ function botLine(s: PracticeState, job: PracticeState["schedule"][number]) {
   if (kind === "statement") return statementLine(role, switcher, rng);
   if (kind === "question") return pick(room.topic.questionPrompts, rng);
   if (kind === "opinion") return opinionLine(person(s, s.turnLog[job.phaseVersion]?.about ?? suspectOf(s, uid)).nickname, rng);
-  if (room.phase === "deduce") return defenseLine(role, switcher, rng);
   return s.eventCard && rng() < 0.5 ? responseLine(role, s.eventCard, switcher, rng) : answerLine(role, switcher, rng);
 }
 
@@ -264,11 +318,10 @@ function runFloor(s: PracticeState, job: PracticeState["schedule"][number], now:
   // Statements themselves go in turn; partners only take the open floor.
   if (room.turn && room.turn.stage !== "qa") return;
   const previous = s.turnLog[room.phaseVersion];
-  // In the last reasoning only the person named answers; when that is the player, the answer is theirs to give.
-  const named = room.phase === "deduce" ? previous?.about : undefined;
-  const answering = previous?.phase === room.phase && previous.kind !== "answer" && previous.kind !== "statement" && named !== ME;
+  // Nobody answers in the last reasoning: everyone only says whom they suspect.
+  const answering = room.phase !== "deduce" && previous?.phase === room.phase && previous.kind !== "answer" && previous.kind !== "statement";
   const kind = answering ? "answer" : kindsNow(room)[0];
-  const uid = answering && named ? named : pick(bots(s).filter((u) => u !== previous?.uid), rng);
+  const uid = pick(bots(s).filter((u) => u !== previous?.uid), rng);
   takeFloor(s, uid, kind, now);
   if (kind === "opinion") s.turnLog[room.phaseVersion].about = suspectOf(s, uid);
   s.schedule.push({ uid, action: "speak", kind, at: now + between(1, 2), phaseVersion: room.phaseVersion });
@@ -359,9 +412,10 @@ export function act(state: PracticeState, name: string, body: Record<string, unk
   }
   if (name === "start") {
     if (room.phase !== "lobby") return { state: s };
-    if (!me.preferences) fail("먼저 선호 역할을 골라 주세요.");
+    const seated = hasPlayer(s);
+    if (seated && !me.preferences) fail("먼저 선호 역할을 골라 주세요.");
     s.assigned = assignRoles(room.topic.roles.map((r) => r.id), s.prefs, room.settings.switcherCount, rng);
-    Object.assign(me, { roleId: s.assigned[ME].roleId, isSwitcher: s.assigned[ME].isSwitcher, preferenceRank: s.assigned[ME].preferenceRank });
+    if (seated) Object.assign(me, { roleId: s.assigned[ME].roleId, isSwitcher: s.assigned[ME].isSwitcher, preferenceRank: s.assigned[ME].preferenceRank });
     s.eventCard = pick(topicOf(s).events, rng);
     startPhase(s, "role", now);
     return { state: s };
@@ -397,7 +451,9 @@ export function act(state: PracticeState, name: string, body: Record<string, unk
     return { state: s };
   }
   if (name === "end") {
-    if (room.phase === "reveal") startPhase(s, "ended", now);
+    if (room.phase === "ended") return { state: s };
+    recountPoints(s);
+    startPhase(s, "ended", now);
     return { state: s };
   }
   if (name === "next") {
@@ -438,7 +494,7 @@ export function act(state: PracticeState, name: string, body: Record<string, unk
         if (!turns.length) return fail("이 학생은 아직 입장 발표 차례가 없었어요.");
         version = Math.max(...turns);
       } else {
-        if (!kindsNow(room).includes(kind)) return fail("질문·답변은 질의응답과 사건 단계에서, 의견·답변은 최후 추론 단계에서만 넣을 수 있어요.");
+        if (!kindsNow(room).includes(kind)) return fail("질문·답변은 질의응답과 사건 단계에서, 의견은 최후 추론 단계에서만 넣을 수 있어요.");
         room.phaseVersion += 1;
         version = room.phaseVersion;
         s.turnLog[version] = { uid: target, phase: room.phase as SpeakingPhase, kind };
@@ -451,6 +507,12 @@ export function act(state: PracticeState, name: string, body: Record<string, unk
     addLine(s, version, String(body.text ?? "").trim(), "typed", now);
     return { state: s };
   }
+  if (name === "line-asked") {
+    const line = s.snapshot.rounds.transcript.find((l) => l.id === body.lineId);
+    for (const l of s.snapshot.rounds.transcript) if (line && l.turn === line.turn) Object.assign(l, { asked: Boolean(body.asked), askedBy: "teacher" });
+    recountPoints(s);
+    return { state: s };
+  }
   if (name === "line-edit" || name === "line-delete") {
     const lines = s.snapshot.rounds.transcript;
     const line = lines.find((l) => l.id === body.lineId);
@@ -458,6 +520,7 @@ export function act(state: PracticeState, name: string, body: Record<string, unk
     if (name === "line-edit") line.text = String(body.text).trim();
     else lines.splice(lines.indexOf(line), 1);
     s.revision += 1;
+    recountPoints(s);
     return { state: s };
   }
   if (name === "summary") {
@@ -491,6 +554,19 @@ export function act(state: PracticeState, name: string, body: Record<string, unk
     if (room.turn?.uid === ME && room.turn.stage !== "qa" && !stale) transition(s, now);
     return { state: s };
   }
+  if (name === "add-time") {
+    // As on the server: tapping the AI moderator in question time, once per person, 10 more seconds.
+    if (room.paused) fail("선생님이 진행을 잠시 멈췄어요. 다시 시작하면 이어서 할 수 있어요.");
+    if (!inQuestionTime(room)) fail("질의응답 시간에만 시간을 늘릴 수 있어요.");
+    const mine = person(s, ME);
+    if (mine.timeAdded) fail("10초 추가는 한 사람당 한 번만 쓸 수 있어요.");
+    const end = room.phaseEndsAt ?? now;
+    room.phaseEndsAt = end + BONUS_SECONDS * 1000;
+    if (room.floor && room.floor.endsAt >= end) room.floor.endsAt = room.phaseEndsAt;
+    mine.timeAdded = true;
+    room.bonus = { uid: ME, seconds: BONUS_SECONDS, at: now };
+    return { state: s };
+  }
   if (name === "vote") {
     if (room.phase !== "vote") fail("투표 시간이 아니에요.");
     const targets = body.targets as string[];
@@ -513,7 +589,7 @@ function previewLine(s: PracticeState, phase: SpeakingPhase) {
   if (phase === "statement")
     return `저는 ${role.name}입니다. 최근 기사에 따르면 이 문제로 불편을 겪는 학생이 30% 정도라고 해요. 왜냐하면 ‘${strip(role.concerns[0])}’라는 문제가 있기 때문이에요. 그래서 ‘${strip(role.goal)}’ 쪽으로 정해야 한다고 생각합니다.`;
   if (phase === "event") return "방금 나온 자료는 출처가 어디인가요? 사실인지 먼저 확인해 보고 이야기하면 좋겠어요.";
-  if (phase === "deduce") return "사건 이야기를 할 때 대답을 미룬 사람이 있었어요. 저는 그 사람이 역할 전환자 같아요.";
+  if (phase === "deduce") return "사건 이야기를 할 때 대답을 미룬 사람이 있었어요. 저는 그 사람이 전환자 같아요.";
   return `${other?.name ?? "상대"}의 걱정은 이해해요. 하지만 실제로 다른 학교 사례를 보면 ‘${strip(role.concerns[role.concerns.length > 1 ? 1 : 0])}’라는 점이 더 컸어요. 처음에는 한쪽만 생각했는데, 듣고 보니 두 입장을 함께 봐야겠다고 생각이 바뀌었어요.`;
 }
 

@@ -7,6 +7,8 @@ CONTENT_PATH = Path(__file__).resolve().parents[1] / "content"
 TOPICS_PATH = CONTENT_PATH / "topics"
 TOPIC_COUNT = 6
 PUBLIC_ROLE_FIELDS = ("id", "name", "intro", "goal", "concerns")
+# Every topic: these three in this order, then one role of the topic's own (never shared between topics).
+COMMON_ROLE_NAMES = ("학생", "교사", "학부모")
 
 
 def validate_topic(topic: dict) -> dict:
@@ -18,8 +20,10 @@ def validate_topic(topic: dict) -> dict:
     if topic["status"] != "editorial_reviewed":
         raise ValueError(f"{prefix}: only reviewed topics can be loaded")
     roles = topic["roles"]
-    if len(roles) < 4:
-        raise ValueError(f"{prefix}: at least four roles are required")
+    if len(roles) != 4 or tuple(r.get("name") for r in roles[:3]) != COMMON_ROLE_NAMES:
+        raise ValueError(f"{prefix}: roles must be 학생, 교사, 학부모 and one topic role")
+    if any(word in roles[3]["name"] for word in COMMON_ROLE_NAMES):
+        raise ValueError(f"{prefix}: the fourth role must differ from 학생, 교사, 학부모")
     for role in roles:
         if not all(role.get(k) for k in PUBLIC_ROLE_FIELDS) or len(role["concerns"]) < 1:
             raise ValueError(f"{prefix}: incomplete role {role.get('id')}")
@@ -64,6 +68,9 @@ def load_topics() -> tuple[dict, ...]:
     event_ids = [e["id"] for t in topics for e in t["events"]]
     if len(role_ids) != len(set(role_ids)) or len(event_ids) != len(set(event_ids)):
         raise ValueError("Roles and event cards must differ between topics")
+    topic_roles = [t["roles"][3]["name"] for t in topics]
+    if len(topic_roles) != len(set(topic_roles)):
+        raise ValueError("Each topic's own role must differ between topics")
     return topics
 
 
@@ -85,8 +92,8 @@ def public_topic(topic: dict) -> dict:
 @lru_cache(maxsize=1)
 def load_game_config() -> dict:
     config = json.loads((CONTENT_PATH / "game_config.json").read_text(encoding="utf-8-sig"))
-    if not 1 <= config["minStudents"] <= config["maxStudents"]:
-        raise ValueError("Invalid student limits")
+    if not 1 <= config["minStudents"] <= config["maxStudents"] <= 8:
+        raise ValueError("Invalid student limits (four roles, at most two students each)")
     if config["defaultSwitcherCount"] not in config["switcherCounts"]:
         raise ValueError("Invalid default switcher count")
     return config

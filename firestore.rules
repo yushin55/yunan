@@ -12,6 +12,22 @@ service cloud.firestore {
     }
     function member(roomId) { return isStudent(roomId) || isTeacher(roomId); }
 
+    function shortText(value) { return value is string && value.size() > 0 && value.size() <= 60; }
+    // The teacher's own profile: university, course and which terms they agreed to.
+    match /teachers/{teacherUid} {
+      allow read: if signedIn()
+        && request.auth.uid == teacherUid
+        && request.auth.token.firebase.sign_in_provider in ['google.com', 'custom'];
+      allow write: if signedIn()
+        && request.auth.uid == teacherUid
+        && request.auth.token.firebase.sign_in_provider in ['google.com', 'custom']
+        && request.resource.data.keys().hasOnly(['university', 'course', 'termsVersion', 'agreedAt'])
+        && shortText(request.resource.data.university)
+        && shortText(request.resource.data.course)
+        && shortText(request.resource.data.termsVersion)
+        && request.resource.data.agreedAt == request.time;
+    }
+
     // Private notes, evaluations and finished debates belong to one teacher account.
     match /teachers/{teacherUid}/records/{recordId} {
       allow read, write: if signedIn()

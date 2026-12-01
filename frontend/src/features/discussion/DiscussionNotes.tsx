@@ -51,13 +51,19 @@ export function QuestionList({ room, participants, rounds, floor, myUid }: { roo
           {grouped && (i === 0 || groups[i - 1].head.phase !== head.phase) && <p className="question-about">{ABOUT[head.phase] ?? "사건에 대한 질문"}</p>}
           <details className={`question kind-${head.kind}`} data-testid="question" open>
             <summary>
-              <b>{MARK[head.kind] ?? "A."}</b> <span className={head.pending ? "muted" : undefined}>{said(head)}</span>
+              <b>{MARK[head.kind] ?? "A."}</b> <span className={head.pending ? "muted" : undefined}>{head.gist ?? said(head)}</span>
               <small className="muted">
                 {" "}
                 · {who(head.uid)}
                 {replies.length > 0 && ` · 답변 ${replies.length}`}
               </small>
             </summary>
+            {head.gist && head.gist !== head.text && (
+              <details className="question-full">
+                <summary>원문 보기</summary>
+                <p>{head.text}</p>
+              </details>
+            )}
             {replies.length ? (
               <ol className="question-replies">
                 {replies.map((r) => (
@@ -67,7 +73,7 @@ export function QuestionList({ room, participants, rounds, floor, myUid }: { roo
                 ))}
               </ol>
             ) : (
-              <p className="muted small">아직 답변이 없어요.</p>
+              head.kind !== "opinion" && <p className="muted small">아직 답변이 없어요.</p>
             )}
           </details>
         </div>

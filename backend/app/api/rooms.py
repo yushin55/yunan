@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Path
 
 from app.api.dependencies import game_service
 from app.core.auth import current_teacher, current_uid
-from app.models.requests import CreateRoom, JoinRoom, Sync
+from app.models.requests import CreateRoom, JoinRoom, Rename, Sync
 from app.services.game import GameService
 
 router = APIRouter(prefix="/api/rooms", tags=["rooms"])
@@ -20,6 +20,12 @@ def create(data: CreateRoom, uid: str = Depends(current_teacher), service: GameS
 @router.post("/join")
 def join(data: JoinRoom, uid: str = Depends(current_uid), service: GameService = Depends(game_service)):
     return service.join(uid, data.model_dump())
+
+
+@router.post("/{room_id}/rename")
+def rename(room_id: RoomId, data: Rename, uid: str = Depends(current_uid), service: GameService = Depends(game_service)):
+    """Before the game: a student fixes their own name."""
+    return service.rename(room_id, uid, data.nickname)
 
 
 @router.get("/{room_id}/me")

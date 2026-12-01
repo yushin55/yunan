@@ -13,6 +13,7 @@ import {
   getDoc,
   getDocs,
   setDoc,
+  serverTimestamp,
   setLogLevel,
   updateDoc,
   writeBatch,
@@ -159,6 +160,21 @@ describe('teacher account records', () => {
     const kakao = environment.authenticatedContext('kakao-owner', { firebase: { sign_in_provider: 'custom' } }).firestore();
     await assertSucceeds(setDoc(doc(kakao, 'teachers/kakao-owner/records/test'), { key: 'test' }));
     await assertFails(getDoc(doc(kakao, ownPath)));
+  });
+
+  test('a teacher keeps their own university, course and terms agreement', async () => {
+    const owner = environment.authenticatedContext('profile-owner', provider).firestore();
+    const other = environment.authenticatedContext('profile-other', provider).firestore();
+    const student = environment.authenticatedContext('profile-student', { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+    const profile = { university: '가나다대학교', course: '사회 문제와 토론', termsVersion: '2026-11-30', agreedAt: serverTimestamp() };
+    await assertSucceeds(setDoc(doc(owner, 'teachers/profile-owner'), profile));
+    await assertSucceeds(getDoc(doc(owner, 'teachers/profile-owner')));
+    await assertFails(getDoc(doc(other, 'teachers/profile-owner')));
+    await assertFails(setDoc(doc(other, 'teachers/profile-owner'), profile));
+    await assertFails(setDoc(doc(student, 'teachers/profile-student'), profile));
+    await assertFails(setDoc(doc(owner, 'teachers/profile-owner'), { ...profile, university: '' }));
+    await assertFails(setDoc(doc(owner, 'teachers/profile-owner'), { ...profile, course: 'x'.repeat(61) }));
+    await assertFails(setDoc(doc(owner, 'teachers/profile-owner'), { ...profile, role: 'admin' }));
   });
 
   test('anonymous students and signed-out visitors cannot read or write teacher records', async () => {

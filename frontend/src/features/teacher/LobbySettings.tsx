@@ -28,13 +28,14 @@ export default function LobbySettings({
   const [count, setCount] = useState(settings.switcherCount);
   const [seconds, setSeconds] = useState({ ...settings.phaseSeconds, deduce: settings.phaseSeconds.deduce ?? DEDUCE_DEFAULT });
   const [micSeconds, setMicSeconds] = useState(settings.micSeconds);
+  const [capture, setCapture] = useState(settings.capture ?? "voice");
   const total = PHASES.reduce((sum, p) => sum + (seconds[p] || 0) * (PER_STUDENT.includes(p) ? students : 1), QA_SECONDS);
-  const changed = count !== settings.switcherCount || micSeconds !== settings.micSeconds || PHASES.some((p) => seconds[p] !== settings.phaseSeconds[p]);
+  const changed = count !== settings.switcherCount || micSeconds !== settings.micSeconds || capture !== (settings.capture ?? "voice") || PHASES.some((p) => seconds[p] !== settings.phaseSeconds[p]);
   const micOk = micSeconds >= MIC_RANGE.min && micSeconds <= MIC_RANGE.max;
   return (
     <div className="lobby-settings">
       <fieldset>
-        <legend>역할 전환자 수</legend>
+        <legend>전환자 수</legend>
         <div className="segmented">
           {([1, 2] as const).map((n) => (
             <label key={n} className={count === n ? "active" : ""}>
@@ -44,6 +45,7 @@ export default function LobbySettings({
         </div>
         <small className="muted">2명은 최다 선택 1순위 역할을 고른 학생이 2명 이상일 때만 시작할 수 있어요.</small>
       </fieldset>
+      <CaptureChoice value={capture} onChange={setCapture} />
       <fieldset>
         <legend>시간(초)</legend>
         <div className="seconds-grid">
@@ -70,10 +72,37 @@ export default function LobbySettings({
       <button
         className="button secondary"
         disabled={busy || !changed || !micOk || PHASES.some((p) => !(seconds[p] >= range.min && seconds[p] <= range.max))}
-        onClick={() => onSave({ switcherCount: count, phaseSeconds: seconds, micSeconds })}
+        onClick={() => onSave({ switcherCount: count, phaseSeconds: seconds, micSeconds, capture })}
       >
         <Save size={16} /> 설정 저장
       </button>
     </div>
+  );
+}
+
+/** How what is said gets into the record. Writing is the fallback for a room where several groups'
+ * voices run together too much to record (see README "여러 모둠이 한 교실에서"). */
+export function CaptureChoice({ value, onChange }: { value: "voice" | "typed"; onChange: (value: "voice" | "typed") => void }) {
+  return (
+    <fieldset>
+      <legend>발언 기록 방식</legend>
+      <div className="segmented">
+        {(
+          [
+            ["voice", "음성 인식"],
+            ["typed", "글로 남기기"],
+          ] as const
+        ).map(([id, label]) => (
+          <label key={id} className={value === id ? "active" : ""}>
+            <input type="radio" name="capture" checked={value === id} onChange={() => onChange(id)} /> {label}
+          </label>
+        ))}
+      </div>
+      <small className="muted">
+        {value === "voice"
+          ? "마이크를 켠 학생의 말을 받아써요. 모둠끼리 책상이 붙어 있어 옆 모둠 목소리가 크게 들리면 그 말이 섞일 수 있어요. 잘못 적힌 말은 말한 학생이 바로 지우고 다시 적을 수 있어요."
+          : "녹음하지 않아요. 마이크 버튼으로 차례만 정하고, 말한 학생이 핵심을 글로 적어요. 모둠끼리 떨어져 앉을 수 없을 때 써요."}
+      </small>
+    </fieldset>
   );
 }

@@ -70,6 +70,46 @@ class FirestoreRoomRepository:
 
         return self._execute(operation)
 
+    # ── Classes: several group rooms made together ───────────────────────────
+    def create_class(self, record: dict, states: list[dict], uid: str, now: int) -> dict:
+        """The class, its code and every group room in one transaction. Counts as one room against
+        the hourly limit: a teacher opening five groups has not opened five lessons."""
+        from google.cloud import firestore
+        class_code_ref = self.db.document(f"classCodes/{code_hash(record['code'])}")
+        room_code_refs = [self.db.document(f"roomCodes/{code_hash(s['room']['code'])}") for s in states]
+        limit_ref = self.db.document(f"userLimits/{uid}")
+
+        @firestore.transactional
+        def operation(transaction):
+            if class_code_ref.get(transaction=transaction).exists or any(ref.get(transaction=transaction).exists for ref in room_code_refs):
+                raise HTTPException(409, "코드가 겹쳤어요. 다시 시도해 주세요.")
+            limits = limit_ref.get(transaction=transaction)
+            value = limits.to_dict() if limits.exists else {}
+            count = value.get("count", 0) if now - value.get("window", 0) < 3_600_000 else 0
+            if count >= 12:
+                raise HTTPException(429, "한 시간에 만들 수 있는 방 수를 초과했어요.")
+            transaction.set(limit_ref, {"window": value.get("window", now) if count else now, "count": count + 1})
+            transaction.set(class_code_ref, {"classId": record["classId"]})
+            transaction.set(self.db.document(f"classes/{record['classId']}"), record)
+            for ref, state in zip(room_code_refs, states):
+                transaction.set(ref, {"roomId": state["room"]["roomId"]})
+                self._write(transaction, state)
+            return record
+
+        return self._execute(operation)
+
+    def read_class(self, class_id: str) -> dict:
+        doc = self.db.document(f"classes/{class_id}").get()
+        if not doc.exists:
+            raise HTTPException(404, "수업을 찾을 수 없어요.")
+        return doc.to_dict()
+
+    def resolve_class(self, code: str) -> str:
+        doc = self.db.document(f"classCodes/{code_hash(code)}").get()
+        if not doc.exists:
+            raise HTTPException(404, "수업 코드를 다시 확인해 주세요.")
+        return doc.to_dict()["classId"]
+
     def mutate(self, room_id: str, update: Callable[[dict], None]) -> dict:
         from google.cloud import firestore
         state_ref = self.db.document(f"rooms/{room_id}/internal/state")
@@ -130,7 +170,30 @@ class MemoryRoomRepository:
     def __init__(self):
         self.states = {}
         self.codes = {}
+        self.classes = {}
+        self.class_codes = {}
         self.lock = threading.RLock()
+
+    def create_class(self, record, states, uid, now):
+        with self.lock:
+            if record["code"] in self.class_codes or any(s["room"]["code"] in self.codes for s in states):
+                raise HTTPException(409, "Duplicate code")
+            for state in states:
+                self.create(state, uid, now)
+            self.classes[record["classId"]] = copy.deepcopy(record)
+            self.class_codes[record["code"]] = record["classId"]
+            return copy.deepcopy(record)
+
+    def read_class(self, class_id):
+        with self.lock:
+            if class_id not in self.classes:
+                raise HTTPException(404, "수업을 찾을 수 없어요.")
+            return copy.deepcopy(self.classes[class_id])
+
+    def resolve_class(self, code):
+        if code.upper() not in self.class_codes:
+            raise HTTPException(404, "수업 코드를 다시 확인해 주세요.")
+        return self.class_codes[code.upper()]
 
     def read(self, room_id):
         with self.lock:

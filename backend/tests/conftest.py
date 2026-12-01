@@ -66,7 +66,7 @@ def choose(service, rid, prefs: dict[str, tuple[int, int]]):
 
 def started_room(service, count=6, switchers=1, prefs=None):
     rid, uids = open_room(service, count, switchers=switchers)
-    prefs = prefs or {uid: ((0, 1) if i < 3 else (i % 5, (i + 1) % 5)) for i, uid in enumerate(uids)}
+    prefs = prefs or {uid: ((0, 1) if i < 3 else (i % 4, (i + 1) % 4)) for i, uid in enumerate(uids)}
     choose(service, rid, prefs)
     service.action(rid, TEACHER, "start", {})
     return rid, uids

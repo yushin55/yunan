@@ -2,11 +2,11 @@
 
 lobby (topic, rules, role preferences) → role (secret role) → statement (then questions about the
 statements) → event (event card, questions and answers) → deduce (last reasoning: anyone says whom
-they suspect and why, anyone answers) → vote → reveal → ended. Nothing after the reveal asks for a
+they suspect and why) → vote → reveal → ended. Nothing after the reveal asks for a
 student's real opinion.
 
-The event card is a handicap for the role switchers: it is written only into the private documents
-of the other students and the teacher's document, never into the shared room, until the reveal.
+The event card is dealt to everyone, switchers included, when the statements end: it goes into the
+shared room (so the classroom screen can show it) and into every student's and the teacher's document.
 
 Students talk out loud, each into their own device, and only one microphone in the room can be on
 (`room.floor`). Statements go in seat order: `room.turn` says whose turn it is and `phaseEndsAt` is
@@ -23,13 +23,14 @@ import time
 from fastapi import HTTPException
 
 from app.repositories.topics import load_game_config
+from app.services.scoring import recount_points, vote_points
 from app.services.voting import build_reveal
 
 PHASES = ["lobby", "role", "statement", "event", "deduce", "vote", "reveal", "ended"]
 TIMED_PHASES = ("role", "statement", "event", "deduce", "vote")
 SPEAKING_PHASES = ("statement", "event", "deduce")
 # What the two microphone buttons say in each speaking phase. The first is Z, the second X.
-MIC_KINDS = {"statement": ("statement",), "event": ("question", "answer"), "deduce": ("opinion", "answer")}
+MIC_KINDS = {"statement": ("statement",), "event": ("question", "answer"), "deduce": ("opinion",)}
 OPEN_KINDS = ("question", "answer")  # Statement Q&A uses the event phase's buttons.
 # Each section opens with its title on every screen; nobody can talk and no clock runs until it is gone.
 HOLD_MS = 3000
@@ -70,7 +71,6 @@ def start_phase(state: dict, phase: str, now: int) -> None:
                 paused=False, pausedRemainingMs=None, updatedAt=now, turn=None, floor=None,
                 holdUntil=now + hold if hold else None,
                 # The event card first: questions open once every student has read it (or the teacher opens them).
-                # A role switcher "reads" the hidden card, which only says the card is not for them.
                 reading=phase == "event")
     if phase == "statement" and state["participants"]:
         order = seated(state)
@@ -82,6 +82,11 @@ def start_phase(state: dict, phase: str, now: int) -> None:
 
 def in_qa(room: dict) -> bool:
     return (room.get("turn") or {}).get("stage") == "qa"
+
+
+def in_question_time(room: dict) -> bool:
+    """Questions and answers: after the statements, and in the event phase once the card is read."""
+    return in_qa(room) or (room["phase"] == "event" and not room.get("reading"))
 
 
 def mic_kinds(room: dict) -> tuple:
@@ -128,12 +133,12 @@ def next_turn(state: dict, now: int) -> bool:
 
 
 def deal_event(state: dict) -> None:
-    """The event card goes to the teacher and to every student who is not a role switcher. A switcher's
-    own document says `event: None`, so their screen can say the card is hidden from them."""
+    """The event card goes to everyone: the shared room, the teacher and every student, switchers too."""
     card = state["eventCard"]
+    state["room"]["event"] = copy.deepcopy(card)
     state["host"]["event"] = copy.deepcopy(card)
     for private in state["privatePlayers"].values():
-        private["event"] = None if private.get("isSwitcher") else copy.deepcopy(card)
+        private["event"] = copy.deepcopy(card)
 
 
 def finish_phase(state: dict, now: int) -> None:
@@ -148,8 +153,10 @@ def finish_phase(state: dict, now: int) -> None:
     elif phase == "statement":
         deal_event(state)
     elif phase == "vote":
-        state["rounds"]["reveal"] = build_reveal(state)
-        room["event"] = copy.deepcopy(state["eventCard"])  # Everyone, switchers too, sees it with the result.
+        reveal = build_reveal(state)
+        state["rounds"]["reveal"] = {**reveal, "points": vote_points(reveal)}
+        recount_points(state)
+        room["event"] = copy.deepcopy(state["eventCard"])  # Rooms dealt before the card was shared get it here.
     start_phase(state, PHASES[PHASES.index(phase) + 1], now)
 
 

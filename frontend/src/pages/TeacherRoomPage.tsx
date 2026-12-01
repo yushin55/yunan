@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import type { Intro, IntroStep, Participant, Role, Room, Rounds } from "../types/game";
 import IssueBriefing from "../features/briefing/IssueBriefing";
 import RulesVideo from "../features/briefing/RulesVideo";
@@ -12,7 +13,7 @@ import Tabs from "../components/Tabs";
 import { useFloor } from "../features/discussion/floor";
 import SpeakerStage from "../features/discussion/SpeakerStage";
 import { useAutoSummary } from "../features/discussion/useAutoSummary";
-import { eventFor, PHASE_LABELS, PHASE_ORDER, PHASE_SHORT, SPEAKING, TIMED } from "../features/game/phases";
+import { END_CONFIRM, eventFor, PHASE_LABELS, PHASE_ORDER, PHASE_SHORT, SPEAKING, TIMED } from "../features/game/phases";
 import TableView from "../features/game/TableView";
 import { allReady, StartCountdown, useAutoStart } from "../features/game/useAutoStart";
 import IntroControl, { NEXT } from "../features/teacher/IntroControl";
@@ -26,11 +27,15 @@ import PhaseMemo, { usePhaseNotes } from "../features/teacher/PhaseMemo";
 import RunBar from "../features/teacher/RunBar";
 import TeacherReport from "../features/teacher/TeacherReport";
 import TeacherSidebar, { useSidebar } from "../features/teacher/TeacherSidebar";
-import { countNotes, gameKey, loadDebate, saveDebate } from "../features/teacher/teacherStorage";
+import { countNotes, gameKey } from "../features/teacher/teacherStorage";
+import StudentRecords from "../features/teacher/StudentRecords";
+import SummaryBoard from "../features/discussion/SummaryBoard";
+import { useSaveDebate } from "../features/teacher/useSaveDebate";
 import TopicPicker from "../features/topics/TopicPicker";
 import PauseOverlay from "../components/PauseOverlay";
 import { useTopics } from "../features/topics/useTopics";
-import { RevealSummary } from "../features/voting/RevealView";
+import { EndedEarly, RevealSummary } from "../features/voting/RevealView";
+import { useAiHost } from "../features/host/useAiHost";
 
 function useServerNow(offset: number) {
   const [now, setNow] = useState(Date.now() + offset);
@@ -87,16 +92,37 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
   const upcoming = turn && turn.index + 1 < turn.order.length ? participants.find((p) => p.uid === turn.order[turn.index + 1]) : undefined;
   const toReview = host.moderation.filter((e) => e.status === "flagged" || e.status === "pending_review").length;
   // Keeps the one-line statement summaries coming.
-  useAutoSummary(rounds.transcript, () => quiet("summary"));
+  const summaryStatus = useAutoSummary(rounds.transcript, () => quiet("summary"));
   const next = PHASE_ORDER[PHASE_ORDER.indexOf(phase) + 1];
   const count = participants.length;
   const waiting = participants.filter((p) => !p.prefsDone).length;
-  const blockers = [
-    count < room.minStudents && `학생이 ${room.minStudents}명 이상 필요해요 (지금 ${count}명)`,
-    count > room.maxStudents && `학생은 최대 ${room.maxStudents}명이에요`,
-    room.intro && room.intro.step !== "roles" && "영상을 마치고 ‘역할 고르기 시작’을 눌러 주세요",
+  // Worth knowing before starting. Only a student still picking stops the start: the roles are the game.
+  const cautions = [
+    count < room.minStudents && `학생이 ${room.minStudents}명보다 적어요 (지금 ${count}명)`,
     waiting > 0 && `${waiting}명이 아직 선호 역할을 고르는 중이에요`,
   ].filter(Boolean) as string[];
+  const step = room.intro?.step;
+  // A room of its own, nobody watching yet: "게임 시작" opens the videos and starts the first one. (A class
+  // starts them for every group from its own screen.) After them the game starts once everyone has picked.
+  const toVideos = !room.group && step === "waiting";
+  const unready = participants.filter((p) => !p.ready).length;
+  const notice = toVideos
+    ? [count < room.minStudents ? `${room.minStudents}명부터 시작할 수 있어요 (지금 ${count}명)` : unready ? `${unready}명이 아직 준비를 누르지 않았어요` : "모두 준비됐어요. 게임 시작을 누르면 영상이 나와요"]
+    : step === "waiting" ? ["학생들이 준비하고 있어요"]
+    : step === "briefing" ? ["이슈 브리핑을 함께 보고 있어요"]
+    : cautions;
+  const start = () => {
+    if (toVideos) {
+      if (unready && !confirm(`${unready}명이 아직 준비를 누르지 않았어요. 그래도 영상을 시작할까요?`)) return;
+      setLobbyView("intro");
+      stepIntro("briefing");
+      return;
+    }
+    if (!cautions.length || confirm(`${cautions.join("\n")}\n\n그래도 지금 시작할까요?`)) void action("start");
+  };
+  const end = () => {
+    if (phase === "reveal" || confirm(END_CONFIRM)) void action("end");
+  };
   const autoLeft = useAutoStart(!practice && allReady(room, participants), () => void action("start"));
   const countdown = practice ? (startIn ?? null) : autoLeft;
   // The classroom screen is the game alone, full screen. Leaving full screen (Esc) closes it too.
@@ -116,27 +142,7 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
   const key = gameKey(room.roomId, room.createdAt);
   const { notes, addNote, removeNote } = usePhaseNotes(key);
   const finished = phase === "reveal" || phase === "ended";
-  // Keep the finished game (and later edits or notes) in this browser's debate history.
-  useEffect(() => {
-    if (!finished) return;
-    saveDebate({
-      key,
-      roomId: room.roomId,
-      roomCode: room.code,
-      topic: room.topic,
-      createdAt: room.createdAt,
-      // Until the teacher ends the game, keep the time the result was first shown.
-      endedAt: room.endedAt ?? loadDebate(key)?.endedAt ?? Date.now(),
-      practice,
-      participants,
-      transcript: rounds.transcript,
-      moderation: host.moderation,
-      reveal: rounds.reveal,
-      summary: rounds.summary,
-      settings: room.settings,
-      notes,
-    });
-  }, [finished, key, room.code, room.topic, room.createdAt, room.endedAt, room.settings, practice, participants, rounds.transcript, rounds.reveal, rounds.summary, host.moderation, notes]);
+  useSaveDebate(state, notes, practice);
 
   const roster = (
     <section className="panel roster-panel" data-testid="participation-panel">
@@ -156,19 +162,22 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
   const record = <DiscussionRecord room={room} participants={participants} rounds={rounds} floor={floor} speakingUid={speaker?.uid} busy={busy} action={action} />;
 
   // Section tabs: before the game and after it there is more than fits one screen.
+  // A group of a class has neither: the topic and the videos belong to the whole class.
   const tabs =
     phase === "lobby" ? (
-      <Tabs<LobbyView>
-        label="대기실 화면"
-        variant="line"
-        active={lobbyView}
-        onChange={setLobbyView}
-        items={[
-          { id: "join", label: `학생 입장 ${count}명` },
-          { id: "intro", label: `시작 전 영상 · ${INTRO_LABEL[intro.step]}` },
-          { id: "setup", label: "주제와 설정" },
-        ]}
-      />
+      room.group ? null : (
+        <Tabs<LobbyView>
+          label="대기실 화면"
+          variant="line"
+          active={lobbyView}
+          onChange={setLobbyView}
+          items={[
+            { id: "join", label: `학생 입장 ${count}명` },
+            { id: "intro", label: `시작 전 영상 · ${INTRO_LABEL[intro.step]}` },
+            { id: "setup", label: "주제와 설정" },
+          ]}
+        />
+      )
     ) : finished ? (
       <Tabs<DoneView>
         label="결과 화면"
@@ -195,9 +204,20 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
           <span className="topic-chip" title={room.topic.title}>
             {room.topic.title}
           </span>
+          {/* A practice class has its own way back, among the practice controls. */}
+          {room.group && !practice && (
+            <Link className="button ghost small" to={`/class/${room.group.classId}`} data-testid="back-to-class">
+              모든 모둠 보기
+            </Link>
+          )}
+          {room.group && (
+            <span className="group-chip" data-testid="group-name">
+              {room.group.name}
+            </span>
+          )}
           {!practice && (
             <span className="code-chip">
-              방 코드 <strong>{room.code}</strong>
+              {room.group ? "수업 코드" : "방 코드"} <strong>{room.group?.classCode ?? room.code}</strong>
             </span>
           )}
           {toReview > 0 && (
@@ -215,9 +235,9 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
           </span>
         </header>
 
-        <RunBar room={room} offset={offset} hideTimer={Boolean(turn)} notice={phase === "lobby" ? blockers : undefined}>
+        <RunBar room={room} offset={offset} hideTimer={Boolean(turn)} notice={phase === "lobby" ? notice : undefined}>
           {phase === "lobby" ? (
-            <button className="button primary" data-testid="start-game" disabled={busy || blockers.length > 0} onClick={() => void action("start")}>
+            <button className="button primary" data-testid="start-game" disabled={busy || (toVideos ? count < room.minStudents : count === 0 || waiting > 0)} onClick={start}>
               게임 시작
             </button>
           ) : (
@@ -258,7 +278,7 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
                     {upcoming ? `다음 차례: ${upcoming.nickname}` : `다음 단계: ${PHASE_SHORT[next]}`}
                   </button>
                 ) : phase === "reveal" ? (
-                  <button className="button primary" disabled={busy} onClick={() => void action("end")}>
+                  <button className="button primary" data-testid="end-game" disabled={busy} onClick={end}>
                     게임 종료
                   </button>
                 ) : (
@@ -268,6 +288,11 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
                 )}
               </>
             )
+          )}
+          {phase !== "reveal" && phase !== "ended" && (
+            <button className="button danger" data-testid="end-game" disabled={busy} onClick={end}>
+              게임 종료
+            </button>
           )}
         </RunBar>
         {tabs && <nav className="view-bar">{tabs}</nav>}
@@ -290,7 +315,7 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
                 </span>
               </div>
               <div className="lobby-join-body">
-                {practice ? <p className="muted small lobby-join-note">연습 방이에요.</p> : <RoomCode code={room.code} large />}
+                {practice ? <p className="muted small lobby-join-note">연습 방이에요.</p> : room.group ? <RoomCode code={room.group.classCode} label="수업 코드" large /> : <RoomCode code={room.code} large />}
                 <div className="lobby-join-list">
                   <ParticipationBoard
                     room={room}
@@ -358,16 +383,14 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
           {phase !== "lobby" && !finished && (
             <div className="live-board">
               <div className="live-left">
-                {speaking && (
+                {/* On a free open floor there is nobody to show: no empty box. */}
+                {speaking && (room.floor || room.turn) && (
                   <section className="panel stage-panel">
                     <SpeakerStage room={room} participants={participants} offset={offset} busy={busy} onCall={(uid) => void action("speaker", { targetUid: uid, phaseVersion: room.phaseVersion })} />
                   </section>
                 )}
                 {event && (phase === "event" || phase === "deduce") && (
-                  <>
-                    <EventCard event={event} collapsible defaultOpen={false} />
-                    <p className="muted small event-secret-note">역할 전환자에게는 사건 카드가 보이지 않아요. 소리 내어 읽거나 교실 화면에 띄우지 마세요.</p>
-                  </>
+                  <EventCard event={event} collapsible defaultOpen={false} />
                 )}
                 {roster}
               </div>
@@ -384,9 +407,19 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
                     <RevealSummary reveal={rounds.reveal} participants={participants} topic={room.topic} />
                   </section>
                 )}
+                {phase === "ended" && !rounds.reveal && (
+                  <section className="panel result-panel">
+                    <h3>결과</h3>
+                    <EndedEarly participants={participants} />
+                  </section>
+                )}
                 {phase === "ended" && <GameSummary participants={participants} rounds={rounds} />}
               </div>
-              {roster}
+              <div className="view-column">
+                <StudentRecords participants={participants} rounds={rounds} topic={room.topic} />
+                <SummaryBoard summary={rounds.summary} topic={room.topic} status={summaryStatus} />
+                {roster}
+              </div>
             </div>
           )}
           {finished && doneView === "report" && (
@@ -412,13 +445,19 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
  */
 function ClassScreen({ room, participants, rounds, offset, onClose, busy, onIntroStep }: { room: Room; participants: Participant[]; rounds: Rounds; offset: number; onClose: () => void; busy: boolean; onIntroStep: (step: IntroStep) => void }) {
   const timer = usePhaseTimer(room, offset);
+  // The classroom screen shows (and can say) what the AI moderator says; only students tap it for time.
+  const aiHost = useAiHost({ room, participants, offset });
   const reveal = (room.phase === "reveal" || room.phase === "ended") && rounds.reveal;
   const intro = room.phase === "lobby" ? room.intro : null;
+  // As on the students' screens: when the rules end, picking roles opens.
+  const [rulesEnded, setRulesEnded] = useState("");
+  const onRulesEnd = () => intro && setRulesEnded(introKey(intro));
   // The same step the students are on: the teacher's in a real room, the player's own in practice.
-  const step = room.phase !== "lobby" ? null : intro ? intro.step : (["briefing", "rules", "roles"] as const)[practiceStep(room)];
+  const step = room.phase !== "lobby" ? null : intro ? (intro.step === "rules" && rulesEnded === introKey(intro) ? "roles" : intro.step) : (["briefing", "rules", "roles"] as const)[practiceStep(room)];
   const lobbyVideo = step === "briefing" || step === "rules";
   const title = step ? { waiting: room.topic.title, briefing: "이슈 브리핑", rules: "게임 규칙", roles: "역할 고르기" }[step] : PHASE_LABELS[room.phase];
-  const next = intro ? NEXT[intro.step] : null;
+  // A class plays its videos from the class screen, for every group at once.
+  const next = intro && !room.group ? NEXT[intro.step] : null;
   return (
     <div className="class-screen" data-testid="class-screen">
       <PhaseBanner room={room} offset={offset} />
@@ -438,7 +477,7 @@ function ClassScreen({ room, participants, rounds, offset, onClose, busy, onIntr
       </header>
       {lobbyVideo ? (
         <div className="class-screen-video">
-          <IntroVideos room={room} offset={offset} step={step} />
+          <IntroVideos room={room} offset={offset} step={step} onRulesEnd={onRulesEnd} />
         </div>
       ) : room.phase === "lobby" ? (
         <div className="class-screen-roles-full">
@@ -450,15 +489,20 @@ function ClassScreen({ room, participants, rounds, offset, onClose, busy, onIntr
           {SPEAKING.includes(room.phase) && <SpeakerStage room={room} participants={participants} offset={offset} />}
           <div className="class-screen-body">
             <div className="class-screen-table">
-              <TableView room={room} participants={participants} rounds={rounds} offset={offset} overview />
+              <TableView room={room} participants={participants} rounds={rounds} offset={offset} overview host={{ ...aiHost, voice: true }} />
               {room.paused && <PauseOverlay />}
-              {/* The card itself is only on each student's own screen: a role switcher may be watching this one. */}
+              {/* Everyone has the card now, switchers too, so the classroom screen shows it while it is read. */}
               {room.reading && (
                 <section className="class-screen-event" data-testid="class-event">
-                  <p className="class-screen-reading">사건 카드는 각자 화면에서만 볼 수 있어요. 역할 전환자에게는 보이지 않아요.</p>
+                  {room.event && <EventCard event={room.event} />}
                   <p className="class-screen-reading">
                     사건 카드를 읽는 중이에요 · {participants.filter((p) => p.submitted.includes("event")).length}/{participants.length}명
                   </p>
+                </section>
+              )}
+              {room.phase === "ended" && !rounds.reveal && (
+                <section className="panel class-screen-result">
+                  <EndedEarly participants={participants} />
                 </section>
               )}
               {reveal && (
@@ -536,13 +580,13 @@ function RoleList({ room, participants }: { room: Room; participants: Participan
 }
 
 /** The briefing or the rules video: in step with every student in a real room, freely in practice. */
-function IntroVideos({ room, offset = 0, step }: { room: Room; offset?: number; step?: IntroStep | null }) {
+function IntroVideos({ room, offset = 0, step, onRulesEnd }: { room: Room; offset?: number; step?: IntroStep | null; onRulesEnd?: () => void }) {
   const led = room.intro;
   const at = led ? introElapsed(led, offset) : undefined;
   // Like the students' players: restart wherever the teacher seeks or pauses.
   const key = led ? introKey(led) : room.topicId;
   const paused = led?.pausedAt != null;
   if (step === "briefing") return <IssueBriefing key={key} briefing={room.topic.briefing} topicId={room.topicId} headline={room.topic.shortTitle} startAt={at} startPaused={paused} />;
-  if (step === "rules") return <RulesVideo key={key} startAt={at} startPaused={paused} />;
+  if (step === "rules") return <RulesVideo key={key} startAt={at} startPaused={paused} onFinish={onRulesEnd} />;
   return null;
 }

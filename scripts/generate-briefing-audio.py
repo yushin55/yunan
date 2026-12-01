@@ -4,7 +4,8 @@ Usage (repository root):
     python scripts/generate-briefing-audio.py            # only new or changed scenes
     python scripts/generate-briefing-audio.py --force    # regenerate everything
 
-Needs `pip install lameenc` and GEMINI_API_KEY (environment or backend/.env). The key is used
+Needs `pip install lameenc` and GEMINI_API_KEY, or else VERTEX_API_KEY (Vertex AI Express Mode),
+in the environment or backend/.env. The key is used
 only here, at build time; the game ships the MP3 files and never calls TTS from the browser.
 
 One clip per scene. The anchor reads the script as written (it is already in news style;
@@ -35,6 +36,10 @@ OUT = ROOT / "frontend" / "public" / "audio" / "briefing"
 MANIFEST = ROOT / "frontend" / "src" / "data" / "briefingAudio.json"
 RULES = ROOT / "frontend" / "src" / "data" / "rulesVideo.json"
 MODELS = os.getenv("GEMINI_TTS_MODELS", "gemini-3.8-flash-tts,gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts,gemini-3.8-flash-lite-tts,gemini-2.5-pro-preview-tts").split(",")
+# Vertex AI names its TTS models without "-preview"; a name it does not know is skipped.
+VERTEX_MODELS = os.getenv("VERTEX_TTS_MODELS", "gemini-3.8-flash-tts,gemini-3.1-flash-tts,gemini-2.5-flash-tts,gemini-2.5-pro-tts").split(",")
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+VERTEX_URL = "https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent"
 ANCHOR_VOICE, REPORTER_VOICE, HOST_VOICE = "Charon", "Leda", "Aoede"
 RATE = 24000
 
@@ -47,16 +52,23 @@ class Rejected(Exception):
     pass
 
 
-def api_key() -> str:
-    key = os.getenv("GEMINI_API_KEY", "")
+def env_value(name: str) -> str:
+    value = os.getenv(name, "")
     env = ROOT / "backend" / ".env"
-    if not key and env.exists():
-        for line in env.read_text(encoding="utf-8").splitlines():
-            if line.startswith("GEMINI_API_KEY="):
-                key = line.split("=", 1)[1].strip().strip('"')
-    if not key:
-        raise SystemExit("GEMINI_API_KEY is not set")
-    return key
+    if not value and env.exists():
+        for line in env.read_text(encoding="utf-8-sig").splitlines():
+            if line.startswith(name + "="):
+                value = line.split("=", 1)[1].strip().strip('"')
+    return value
+
+
+def api_key() -> tuple[str, str, list[str]]:
+    """(key, URL template, models): the Gemini API when its key is set, otherwise Vertex AI Express."""
+    if key := env_value("GEMINI_API_KEY"):
+        return key, GEMINI_URL, list(MODELS)
+    if key := env_value("VERTEX_API_KEY"):
+        return key, VERTEX_URL, list(VERTEX_MODELS)
+    raise SystemExit("GEMINI_API_KEY or VERTEX_API_KEY is not set")
 
 
 def speech_config(lines: list[str], voice: str = ANCHOR_VOICE) -> tuple[str, dict]:
@@ -68,7 +80,7 @@ def speech_config(lines: list[str], voice: str = ANCHOR_VOICE) -> tuple[str, dic
     return transcript, {"multiSpeakerVoiceConfig": {"speakerVoiceConfigs": speakers}}
 
 
-def speak(key: str, model: str, text: str, config: dict) -> bytes:
+def speak(key: str, url: str, model: str, text: str, config: dict) -> bytes:
     if "multiSpeakerVoiceConfig" in config and model.startswith("gemini-2.5"):
         # Older models need to be told the transcript is a conversation (the line is not read).
         text = "TTS the following conversation between Anchor and Reporter:\n" + text
@@ -76,9 +88,9 @@ def speak(key: str, model: str, text: str, config: dict) -> bytes:
     if "multiSpeakerVoiceConfig" in config and "lite" in model:
         # The lite model wants one part per turn, each tagged with its speaker.
         parts = [{"text": turn.split(": ", 1)[1], "speechMetadata": {"speaker": turn.split(": ", 1)[0]}} for turn in text.splitlines() if ": " in turn]
-    payload = {"contents": [{"parts": parts}], "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": config}}
+    payload = {"contents": [{"role": "user", "parts": parts}], "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": config}}
     request = urllib.request.Request(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        url.format(model=model),
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
         headers={"Content-Type": "application/json", "x-goog-api-key": key},
         method="POST",
@@ -98,7 +110,7 @@ def speak(key: str, model: str, text: str, config: dict) -> bytes:
             body = exc.read().decode("utf-8", "replace")
             if exc.code == 429 and "PerDay" in body:
                 raise QuotaExhausted(model) from exc
-            if exc.code == 400:
+            if exc.code in (400, 404):
                 raise Rejected(body[:200]) from exc
             if exc.code in (429, 500, 503) and attempt < 4:
                 time.sleep(min(60, 10 * 2 ** attempt))
@@ -141,8 +153,7 @@ def mouth(pcm: bytes, step: float = 0.08) -> str:
 
 def main() -> None:
     force = "--force" in sys.argv
-    key = api_key()
-    models = list(MODELS)
+    key, url, models = api_key()
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {}
     missing = 0
     # Each topic's news briefing (anchor), plus the rules video read by a friendly host ("_rules").
@@ -162,7 +173,7 @@ def main() -> None:
             pcm = None
             for model in list(models):
                 try:
-                    pcm = trim(speak(key, model, text, config))
+                    pcm = trim(speak(key, url, model, text, config))
                     break
                 except QuotaExhausted:
                     models.remove(model)

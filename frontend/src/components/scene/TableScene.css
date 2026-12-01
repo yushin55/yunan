@@ -237,3 +237,44 @@
 
 /* Title screen: the table is scenery only. */
 .immersive-scene.attract .immersive-scene__canvas { pointer-events: none; cursor: default; }
+
+/* The AI moderator's speech bubble, above the clock across the table. */
+.host-bubble {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  width: max-content;
+  max-width: min(320px, calc(100% - 16px));
+  padding: 8px 12px 10px;
+  border: 1px solid #cfb78b88;
+  border-radius: 14px;
+  background: #f6ecd6;
+  color: #2b2a28;
+  box-shadow: 0 10px 26px #0009;
+  pointer-events: auto;
+  transition: opacity 120ms;
+}
+.host-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  width: 14px;
+  height: 14px;
+  background: inherit;
+  border-right: 1px solid #cfb78b88;
+  border-bottom: 1px solid #cfb78b88;
+  transform: translateX(-50%) rotate(45deg);
+}
+.host-bubble__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; font-size: 11px; font-weight: 700; color: #3f6f8a; }
+.host-bubble__voice { border: 0; background: none; padding: 0; color: #6b6458; font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
+.host-bubble__text { display: block; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 600; line-height: 1.45; text-align: left; white-space: normal; }
+button.host-bubble__text { cursor: pointer; }
+.host-bubble.is-hint { background: #fbe3a6; border-color: #e6b85c; }
+.host-bubble.is-hint .host-bubble__text { color: #5a3d0c; }
+.host-bubble.is-speaking { box-shadow: 0 0 0 3px #e6b85c66, 0 10px 26px #0009; }
+@media (max-width: 620px) {
+  .host-bubble { max-width: min(240px, calc(100% - 16px)); padding: 6px 10px 8px; }
+  .host-bubble__text { font-size: 12.5px; }
+}

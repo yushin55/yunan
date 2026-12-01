@@ -9,9 +9,11 @@ import PracticePage from "../pages/PracticePage";
 const JoinPage = lazy(() => import("../pages/JoinPage"));
 const RoomPage = lazy(() => import("../pages/RoomPage"));
 const TeacherNewPage = lazy(() => import("../pages/TeacherNewPage"));
+const ClassPage = lazy(() => import("../pages/ClassPage"));
 const DebateHistoryPage = lazy(() => import("../pages/DebateHistoryPage"));
 const DebateResultPage = lazy(() => import("../pages/DebateResultPage"));
 const KakaoCallbackPage = lazy(() => import("../pages/KakaoCallbackPage"));
+const TermsPage = lazy(() => import("../pages/TermsPage"));
 // Only teachers sign in (Google or Kakao); students join anonymously with a room code.
 const TeacherGate = lazy(() => import("../features/auth/TeacherGate"));
 const teacherOnly = (page: ReactNode) => <TeacherGate>{page}</TeacherGate>;
@@ -32,6 +34,7 @@ export default function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/teacher" element={<Navigate to="/teacher/new" replace />} />
           <Route path="/teacher/new" element={teacherOnly(<TeacherNewPage />)} />
+          <Route path="/class/:classId" element={teacherOnly(<ClassPage />)} />
           <Route path="/teacher/history" element={teacherOnly(<DebateHistoryPage />)} />
           <Route path="/teacher/history/:key" element={teacherOnly(<DebateResultPage />)} />
           <Route path="/auth/kakao" element={<KakaoCallbackPage />} />
@@ -41,6 +44,7 @@ export default function App() {
           <Route path="/join" element={<JoinPage />} />
           <Route path="/room/:roomId" element={<RoomPage />} />
           <Route path="/practice" element={<PracticePage />} />
+          <Route path="/terms" element={<TermsPage />} />
           <Route
             path="*"
             element={

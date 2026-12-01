@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import RoleAvatar from "../features/roles/RoleAvatar";
@@ -15,6 +15,7 @@ import { introElapsed, introKey } from "../features/briefing/intro";
 import { MemoPad, QuestionList, StatementList } from "../features/discussion/DiscussionNotes";
 import { useFloor } from "../features/discussion/floor";
 import MicControls from "../features/discussion/MicControls";
+import MicPrep from "../features/discussion/MicPrep";
 import type { SpeechEngine } from "../features/discussion/useSpeechCapture";
 import { eventFor, RULES, SPEAKING, STUDENT_TODO } from "../features/game/phases";
 import TableView from "../features/game/TableView";
@@ -23,10 +24,12 @@ import type { TableCard } from "../features/game/CardStrip";
 import PreferencePicker from "../features/roles/PreferencePicker";
 import { IdentityBanner } from "../features/roles/SecretRole";
 import type { RoomApi } from "../features/room/useRoom";
-import RevealView from "../features/voting/RevealView";
+import ProfileEdit from "../features/room/ProfileEdit";
+import RevealView, { EndedEarly } from "../features/voting/RevealView";
 import VotePanel, { togglePick } from "../features/voting/VotePanel";
 import { roleName } from "../features/roles/roleName";
 import type { EventCard as Event, Me, Participant, Reveal, Role, Room, Rounds } from "../types/game";
+import { useAiHost, type AiHost } from "../features/host/useAiHost";
 
 /** Where a practice player is before the game (0 briefing, 1 rules, 2 roles), for the classroom screen. */
 export const lobbyStepKey = (room: Room) => `bridge.lobbyStep.${room.roomId}.${room.createdAt}`;
@@ -72,7 +75,6 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
   const myRole = room.topic.roles.find((r) => r.id === me.roleId);
   const others = participants.filter((p) => p.uid !== me.uid);
   const phase = room.phase;
-  // A role switcher plays without the event card: they get the hidden one instead.
   const { event } = eventFor(state!);
   const secretStillHidden = phase !== "reveal" && phase !== "ended";
   // At the 3D table the table fills the screen and everything else floats over it.
@@ -87,8 +89,21 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
   // The camera follows each speaker during the statements; during questions it stays put.
   const talking = phase === "statement" && room.turn?.stage !== "qa" ? room.turn?.uid : undefined;
   const autoFocus = talking !== me.uid ? talking : undefined;
+  // The AI moderator across the table: says what comes next, and in question time a tap adds 10 seconds.
+  const aiHost = useAiHost({
+    room,
+    participants,
+    selfUid: me.uid,
+    offset,
+    onAddTime: () => action("add-time"),
+    micLive: room.floor?.uid === me.uid,
+  });
+  const tableHost = { ...aiHost, voice: true };
   // A new speaker (or a new section) clears whoever I had zoomed in on.
   useEffect(() => setFocus(""), [talking, phase]);
+  // What went wrong in one phase says nothing about the next.
+  const { setError } = api;
+  useEffect(() => setError(""), [phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pointing at someone picks them, and every full pick goes in as my vote right away. The server
   // keeps the latest one until time runs out.
@@ -118,8 +133,8 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
   const center = (
     <>
       {phase === "role" && myRole && <RoleZoom me={me} role={myRole} roles={room.topic.roles} confirmed={Boolean(self?.submitted.includes("role"))} disabled={busy || room.paused} onConfirm={() => void action("confirm-role")} />}
-      {(phase === "reveal" || phase === "ended") && rounds.reveal && <ResultPopup key={phase} reveal={rounds.reveal} participants={participants} room={room} me={me} />}
-      {phase === "lobby" && <LobbyFlow key={`${room.topicId}.${room.createdAt}`} room={room} me={me} participants={participants} busy={busy} offset={offset} bare onPrefs={(first, second) => void action("preferences", { first, second })} />}
+      {(phase === "ended" || (phase === "reveal" && rounds.reveal)) && <ResultPopup key={phase} reveal={rounds.reveal} participants={participants} room={room} me={me} />}
+      {phase === "lobby" && <LobbyFlow key={`${room.topicId}.${room.createdAt}`} room={room} me={me} participants={participants} busy={busy} offset={offset} bare onPrefs={(first, second) => void action("preferences", { first, second })} onReady={(ready) => void action("ready", { ready })} />}
     </>
   );
   // Small things at the side: the microphone, the questions, my memo, the vote.
@@ -130,6 +145,7 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
           {error}
         </p>
       )}
+      {!show3d && phase !== "lobby" && <HostStrip host={aiHost} />}
       {SPEAKING.includes(phase) && <MicPopup room={room} me={me} api={api} micEngine={micEngine} allowTyping={allowTyping} />}
       {!show3d && event && SPEAKING.includes(phase) && <EventCard key={phase} event={event} collapsible defaultOpen={phase === "event"} />}
       {(phase === "event" || phase === "deduce" || (phase === "statement" && room.turn?.stage === "qa")) && <QuestionsPopup rounds={rounds} participants={participants} me={me} room={room} offset={offset} />}
@@ -173,9 +189,13 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
         onToggle3d={toggle3d}
         online={online}
         extra={barControls}
+        group={room.group?.name}
+        points={self?.points}
       />
       {!online && <p className="banner warn">연결이 끊겼어요. 다시 연결되면 지금 단계와 내 역할로 자동으로 돌아와요.</p>}
 
+      {/* Entering the room: the microphone's permission now, so a press in the game just speaks. */}
+      {phase === "lobby" && <MicPrep key={room.roomId} room={room} engine={micEngine} />}
       <StartCountdown left={countdown} />
       <div className={`room-layout${show3d ? " with-table" : ""}${fullStage ? " full-stage" : ""}`}>
         {show3d && (
@@ -192,6 +212,7 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
               pointAt={pointAt}
               voteCardsOpen={voteCardsOpen}
               event={event}
+              host={phase === "lobby" ? undefined : tableHost}
             />
             {fullStage && (
               <>
@@ -216,7 +237,7 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
                 {error}
               </p>
             )}
-            {phase === "lobby" && <LobbyFlow key={`${room.topicId}.${room.createdAt}`} room={room} me={me} participants={participants} busy={busy} offset={offset} onPrefs={(first, second) => void action("preferences", { first, second })} />}
+            {phase === "lobby" && <LobbyFlow key={`${room.topicId}.${room.createdAt}`} room={room} me={me} participants={participants} busy={busy} offset={offset} onPrefs={(first, second) => void action("preferences", { first, second })} onReady={(ready) => void action("ready", { ready })} />}
             {phase !== "lobby" && (
               <>
                 {center}
@@ -229,8 +250,7 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
         {room.paused && <PauseOverlay />}
       </div>
 
-      {/* Everyone reads the event card before the questions open; then the questions are announced.
-          A role switcher reads the hidden card, which only says the card is not for them. */}
+      {/* Everyone, switchers too, reads the event card before the questions open; then the questions are announced. */}
       {phase === "event" && event && room.reading && <EventPopup room={room} event={event} participants={participants} read={Boolean(self?.submitted.includes("event"))} busy={busy} onRead={() => void action("read-event")} />}
       <PhaseBanner room={room} offset={offset} />
       {roleOpen && myRole && (
@@ -249,7 +269,7 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
  * the whole screen; once roles are chosen the student is back in the lobby around the table.
  */
 /** `bare`: at the 3D table the lobby shows nothing but the characters, so the summaries step aside. */
-function LobbyFlow({ room, me, participants, busy, offset, onPrefs, bare }: { room: Room; me: Me; participants: Participant[]; busy: boolean; offset: number; onPrefs: (first: string, second: string) => void; bare?: boolean }) {
+function LobbyFlow({ room, me, participants, busy, offset, onPrefs, onReady, bare }: { room: Room; me: Me; participants: Participant[]; busy: boolean; offset: number; onPrefs: (first: string, second: string) => void; onReady: (ready: boolean) => void; bare?: boolean }) {
   const key = `bridge.briefed.${room.roomId}.${room.createdAt}.${room.topicId}`;
   const [briefed, setBriefed] = useState(() => {
     try {
@@ -259,15 +279,25 @@ function LobbyFlow({ room, me, participants, busy, offset, onPrefs, bare }: { ro
     }
   });
   const [videoDone, setVideoDone] = useState(false);
-  const [rulesRead, setRulesRead] = useState(Boolean(me.preferences));
+  // Remembered like the briefing: a reload while picking roles does not send them back to the rules video.
+  const rulesKey = `bridge.rulesRead.${room.roomId}.${room.createdAt}`;
+  const [rulesRead, setRulesRead] = useState(() => {
+    try {
+      return Boolean(me.preferences) || sessionStorage.getItem(rulesKey) === "1";
+    } catch {
+      return Boolean(me.preferences);
+    }
+  });
   const [rulesWatched, setRulesWatched] = useState(false);
+  // The teacher only plays the videos: when the rules end, picking roles opens by itself.
+  const [rulesEnded, setRulesEnded] = useState("");
   const [rechoosing, setRechoosing] = useState(false);
   // "나가기" closes the full-screen steps; the lobby then offers to continue where they stopped.
   const [away, setAway] = useState(false);
   // A real room: the teacher decides when the class watches each video, and everyone watches together.
   // Practice rooms have no `intro` and go at the student's own pace.
   const led = room.intro;
-  const step = led ? { waiting: 0, briefing: 0, rules: 1, roles: 2 }[led.step] : !briefed ? 0 : !rulesRead ? 1 : 2;
+  const step = led ? (led.step === "rules" && rulesEnded === introKey(led) ? 2 : { waiting: 0, briefing: 0, rules: 1, roles: 2 }[led.step]) : !briefed ? 0 : !rulesRead ? 1 : 2;
   // Practice has no teacher-led step: leave mine where the classroom screen can follow it.
   useEffect(() => {
     if (led) return;
@@ -289,6 +319,14 @@ function LobbyFlow({ room, me, participants, busy, offset, onPrefs, bare }: { ro
       /* ignore */
     }
   };
+  const finishRules = () => {
+    setRulesRead(true);
+    try {
+      sessionStorage.setItem(rulesKey, "1");
+    } catch {
+      /* ignore */
+    }
+  };
 
   if (step === 2 && me.preferences && !rechoosing && bare) return null;
   if (step === 2 && me.preferences && !rechoosing)
@@ -298,6 +336,7 @@ function LobbyFlow({ room, me, participants, busy, offset, onPrefs, bare }: { ro
           <PreferencePicker roles={room.topic.roles} saved={me.preferences} busy={busy} onSubmit={onPrefs} onEdit={() => setRechoosing(true)} />
         </section>
         <Roster participants={participants} room={room} />
+        {led && participants.some((p) => p.uid === me.uid) && <ProfileEdit room={room} nickname={participants.find((p) => p.uid === me.uid)!.nickname} />}
       </>
     );
 
@@ -339,7 +378,7 @@ function LobbyFlow({ room, me, participants, busy, offset, onPrefs, bare }: { ro
         <>
           {led?.step === "waiting" ? (
             <div className="intro-waiting" data-testid="intro-waiting">
-              <strong>선생님이 영상을 시작하면 다 함께 봐요</strong>
+              <TeamReady room={room} me={me} participants={participants} busy={busy} onReady={onReady} />
             </div>
           ) : led ? (
             <IssueBriefing key={introKey(led)} briefing={room.topic.briefing} topicId={room.topicId} headline={room.topic.shortTitle} startAt={introElapsed(led, offset)} startPaused={led.pausedAt != null} />
@@ -361,9 +400,9 @@ function LobbyFlow({ room, me, participants, busy, offset, onPrefs, bare }: { ro
             <h2>게임 규칙</h2>
           </div>
           {led ? (
-            <RulesVideo key={introKey(led)} startAt={introElapsed(led, offset)} startPaused={led.pausedAt != null} />
+            <RulesVideo key={introKey(led)} startAt={introElapsed(led, offset)} startPaused={led.pausedAt != null} onFinish={() => setRulesEnded(introKey(led))} />
           ) : (
-            <RulesVideo onFinish={() => setRulesWatched(true)} onNext={() => setRulesRead(true)} nextLabel="역할 고르러 가기" />
+            <RulesVideo onFinish={() => setRulesWatched(true)} onNext={finishRules} nextLabel="역할 고르러 가기" />
           )}
           <details className="rules-text">
             <summary>규칙을 글로 보기</summary>
@@ -397,6 +436,35 @@ function LobbyFlow({ room, me, participants, busy, offset, onPrefs, bare }: { ro
   );
 }
 
+/** Before the videos: who is in my group, and whether each of us is ready. */
+function TeamReady({ room, me, participants, busy, onReady }: { room: Room; me: Me; participants: Participant[]; busy: boolean; onReady: (ready: boolean) => void }) {
+  const self = participants.find((p) => p.uid === me.uid);
+  const ready = Boolean(self?.ready);
+  const count = participants.filter((p) => p.ready).length;
+  return (
+    <div className="team-ready" data-testid="team-ready">
+      <h2>{room.group ? `${room.group.name} 팀원` : "함께하는 사람"}</h2>
+      <p className="muted" aria-live="polite">
+        준비 {count}/{participants.length}명
+        {participants.length < room.minStudents && ` · ${room.minStudents - participants.length}명 더 들어와야 해요`}
+      </p>
+      <ul>
+        {participants.map((p) => (
+          <li key={p.uid} className={p.ready ? "ready" : ""} data-testid="team-member">
+            <strong>{p.uid === me.uid ? `${p.nickname} (나)` : p.nickname}</strong>
+            <span>{p.ready ? <><Check size={15} aria-hidden /> 준비 완료</> : "준비 전"}</span>
+          </li>
+        ))}
+      </ul>
+      <button className={`button large full ${ready ? "ghost" : "primary"}`} data-testid="ready" aria-pressed={ready} disabled={busy} onClick={() => onReady(!ready)}>
+        {ready ? "준비 취소" : "준비"}
+      </button>
+      <p className="muted small">{ready ? "모두 준비되면 선생님이 영상을 틀어요." : "팀원을 확인하고 준비를 눌러 주세요."}</p>
+      {self && <ProfileEdit room={room} nickname={self.nickname} />}
+    </div>
+  );
+}
+
 /** The pre-game steps take over the whole screen, with a browser full-screen toggle. */
 function FlowOverlay({ step, action, onExit, children }: { step: number; action: React.ReactNode; onExit: () => void; children: React.ReactNode }) {
   const [full, setFull] = useState(Boolean(document.fullscreenElement));
@@ -410,8 +478,16 @@ function FlowOverlay({ step, action, onExit, children }: { step: number; action:
       document.body.classList.remove("flow-open");
     };
   }, []);
+  // At the page root: inside the table's own layer it could never rise above the game bar. The app
+  // shell keeps the page navigation's offset (`.with-navigation .flow-overlay`). On a fresh load this
+  // renders before the shell is in the page, so the target is settled once it is there: a target that
+  // changes later would rebuild everything inside (a rules video that just ended would start over).
+  const [host, setHost] = useState<Element | null>(() => document.querySelector(".app-shell"));
+  useLayoutEffect(() => {
+    if (!host) setHost(document.querySelector(".app-shell") ?? document.body);
+  }, [host]);
   const steps = ["이슈 브리핑", "게임 규칙", "역할 고르기"];
-  // At the page root: inside the table's own layer it could never rise above the game bar.
+  if (!host) return null;
   return createPortal(
     <div className="flow-overlay" role="dialog" aria-modal="true" aria-label="게임 시작 전 준비" data-testid="flow-overlay">
       <header className="flow-top">
@@ -448,8 +524,27 @@ function FlowOverlay({ step, action, onExit, children }: { step: number; action:
       <div className="flow-body">{children}</div>
       {action && <footer className="flow-action">{action}</footer>}
     </div>,
-    // The app shell keeps the page navigation's offset (`.with-navigation .flow-overlay`).
-    document.querySelector(".app-shell") ?? document.body,
+    host,
+  );
+}
+
+/** Without the 3D table: the AI moderator's bubble as a strip, with the same tap for more time. */
+function HostStrip({ host }: { host: AiHost }) {
+  return (
+    <section className={`panel host-strip${host.hint ? " is-hint" : ""}`} data-testid="ai-host">
+      <div className="host-strip__head">
+        <strong>AI 사회자</strong>
+        <button type="button" className="text-button" data-testid="ai-host-voice" onClick={host.toggleVoice} aria-pressed={host.voiceOn}>
+          {host.voiceOn ? "음성 끄기" : "음성 켜기"}
+        </button>
+      </div>
+      <p aria-live="polite">{host.bubble}</p>
+      {host.clickable && (
+        <button type="button" className="button secondary full" data-testid="ai-host-add" onClick={host.onClick}>
+          10초 추가하기
+        </button>
+      )}
+    </section>
   );
 }
 
@@ -464,8 +559,8 @@ function RoleZoom({ me, role, roles, confirmed, disabled, onConfirm }: { me: Me;
       <div className={`role-sheet-id${switcher ? " switcher" : ""}`} data-testid="identity">
         {switcher ? <VenetianMask size={30} aria-hidden /> : <Search size={30} aria-hidden />}
         <div>
-          <strong>{switcher ? "나는 역할 전환자예요" : "나는 일반 참가자예요"}</strong>
-          <p>{switcher ? "내가 고르지 않은 역할이에요. 들키지 않게 이 역할처럼 말해요." : "역할 전환자가 누구인지 찾아보세요."}</p>
+          <strong>{switcher ? "나는 전환자예요" : "나는 일반 참가자예요"}</strong>
+          <p>{switcher ? "내가 고르지 않은 역할이에요. 들키지 않게 이 역할처럼 말해요." : "전환자가 누구인지 찾아보세요."}</p>
         </div>
       </div>
       <div className="role-sheet-head">
@@ -550,13 +645,13 @@ function QuestionsPopup({ rounds, participants, me, room, offset }: { rounds: Ro
 
 /** The result as a popup over the table. Its header holds the close button; closed, a small button brings it back. */
 /** The result stage shows this alone: no cards, no closing it; only leaving the game. */
-function ResultPopup({ reveal, participants, room, me }: { reveal: Reveal; participants: Participant[]; room: Room; me: Me }) {
+function ResultPopup({ reveal, participants, room, me }: { reveal?: Reveal; participants: Participant[]; room: Room; me: Me }) {
   return (
     <section className="panel result-popup" role="dialog" aria-label="게임 결과" data-testid="result-popup">
       <header className="result-head">
         <strong>{room.phase === "ended" ? "게임이 끝났어요" : "결과"}</strong>
       </header>
-      <RevealView reveal={reveal} participants={participants} topic={room.topic} myUid={me.uid} />
+      {reveal ? <RevealView reveal={reveal} participants={participants} topic={room.topic} myUid={me.uid} /> : <EndedEarly participants={participants} myUid={me.uid} />}
       {/* ponytail: leaves to the home screen; a practice game stays saved until "처음부터 다시". */}
       <Link to="/" className="button primary large result-exit" data-testid="game-exit">
         게임 종료

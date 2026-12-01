@@ -5,6 +5,8 @@ import { useAutoSummary } from "../features/discussion/useAutoSummary";
 import { PHASE_ORDER, PHASE_SHORT } from "../features/game/phases";
 import { TOPICS } from "../features/practice/engine";
 import { usePractice } from "../features/practice/usePractice";
+import { PRACTICE_GROUP_CHOICES, usePracticeClass } from "../features/practice/usePracticeClass";
+import PracticeClassPage, { rememberClassView } from "./PracticeClassPage";
 import { allReady, useAutoStart } from "../features/game/useAutoStart";
 import type { Phase } from "../types/game";
 import { rememberNickname, savedNickname } from "../features/room/roomStorage";
@@ -16,6 +18,8 @@ import TeacherRoomPage from "./TeacherRoomPage";
 /** Try both sides of the same offline game with five computer partners. */
 export default function PracticePage({ teacherPreview = false }: { teacherPreview?: boolean }) {
   const { api, teacherApi, started, begin, beginAt, reset } = usePractice();
+  // Several groups at once: a practice class, kept apart from the one-group practice game.
+  const practiceClass = usePracticeClass();
   // /practice?view=teacher (or /teacher/preview) opens the teacher screen directly,
   // starting a practice game on ?topic= (or a random topic) if none is running yet.
   const [search, setSearch] = useSearchParams();
@@ -49,6 +53,8 @@ export default function PracticePage({ teacherPreview = false }: { teacherPrevie
     const topicId = TOPICS.find((t) => t.topicId === search.get("topic"))?.topicId ?? null;
     const phase = PHASE_ORDER.find((p) => p === (teacherPreview ? previewPhase : search.get("phase")));
     // A phase in the address always starts a fresh game at that phase; otherwise keep any game in progress.
+    // A teacher-screen preview is always one group.
+    practiceClass.reset();
     if (phase) beginAt(savedNickname() || "연습생", topicId ?? (started ? api.state?.room.topic.topicId ?? null : null), phase);
     else if (!started) begin(savedNickname() || "연습생", topicId);
     if (teacherPreview) navigate("/teacher/preview", { replace: true });
@@ -56,7 +62,15 @@ export default function PracticePage({ teacherPreview = false }: { teacherPrevie
     // Runs once on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  if (!started || !api.state) return <PracticeSetup onBegin={(nickname, topicId, teacher = false) => {
+  if (practiceClass.started) return <PracticeClassPage practice={practiceClass} onRestart={() => practiceClass.reset()} />;
+  if (!started || !api.state) return <PracticeSetup onBegin={(nickname, topicId, teacher = false, groups = 1) => {
+    if (groups > 1) {
+      // The teacher starts on the board of every group; a student in their own group.
+      rememberClassView(teacher ? "board" : "student");
+      reset();
+      practiceClass.begin(nickname, topicId, groups);
+      return;
+    }
     setTeacherView(teacher);
     begin(nickname, topicId);
   }} />;
@@ -132,8 +146,9 @@ export default function PracticePage({ teacherPreview = false }: { teacherPrevie
 }
 
 /** Pick a topic card, press start, then give a name to sit down at the table. */
-function PracticeSetup({ onBegin }: { onBegin: (nickname: string, topicId: string | null, teacher?: boolean) => void }) {
+function PracticeSetup({ onBegin }: { onBegin: (nickname: string, topicId: string | null, teacher?: boolean, groups?: number) => void }) {
   const [nickname, setNickname] = useState(savedNickname());
+  const [groups, setGroups] = useState(1);
   // A topic card on the home page links here with ?topic= to preselect it.
   const [search] = useSearchParams();
   const [topicId, setTopicId] = useState<string | null>(() => TOPICS.find((t) => t.topicId === search.get("topic"))?.topicId ?? null);
@@ -161,6 +176,21 @@ function PracticeSetup({ onBegin }: { onBegin: (nickname: string, topicId: strin
           setTopicId(null);
         }}
       />
+      <fieldset className="inline-field" data-testid="practice-group-count">
+        <legend>모둠 수</legend>
+        <div className="segmented">
+          {PRACTICE_GROUP_CHOICES.map((n) => (
+            <label key={n} className={groups === n ? "active" : ""}>
+              <input type="radio" name="practice-groups" checked={groups === n} onChange={() => setGroups(n)} /> {n === 1 ? "한 모둠" : `${n}모둠`}
+            </label>
+          ))}
+        </div>
+        <small className="muted">
+          {groups === 1
+            ? "나와 컴퓨터 연습 상대 5명이 한 게임을 해요."
+            : `여러 모둠 수업처럼 ${groups}개 모둠이 동시에 진행돼요. 1모둠에는 나와 컴퓨터 5명이, 다른 모둠에는 컴퓨터 6명이 앉아요. 선생님 화면에서 모든 모둠을 한 번에 보고 진행할 수 있어요.`}
+        </small>
+      </fieldset>
       <div className="setup-actions">
         <button className="button primary large" data-testid="practice-start-setup" disabled={!chosen} onClick={() => setAsking(true)}>
           {chosen ? (
@@ -171,8 +201,8 @@ function PracticeSetup({ onBegin }: { onBegin: (nickname: string, topicId: strin
             "주제 카드를 골라 주세요"
           )}
         </button>
-        <button className="button secondary large" data-testid="practice-teacher-setup" disabled={!chosen} onClick={() => onBegin(savedNickname() || "연습생", random ? null : topicId, true)}>
-          <Monitor size={18} /> 선생님 화면 미리보기
+        <button className="button secondary large" data-testid="practice-teacher-setup" disabled={!chosen} onClick={() => onBegin(savedNickname() || "연습생", random ? null : topicId, true, groups)}>
+          <Monitor size={18} /> {groups > 1 ? "모든 모둠 선생님 화면" : "선생님 화면 미리보기"}
         </button>
         <Link to="/" className="button ghost large">
           처음으로
@@ -185,7 +215,7 @@ function PracticeSetup({ onBegin }: { onBegin: (nickname: string, topicId: strin
             onSubmit={(e) => {
               e.preventDefault();
               rememberNickname(nickname.trim());
-              onBegin(nickname.trim(), random ? null : topicId);
+              onBegin(nickname.trim(), random ? null : topicId, false, groups);
             }}
           >
             <p className="muted">

@@ -22,7 +22,7 @@ FastAPI + Firebase Admin SDK + Firestore. Vercel 서버리스 함수로 동작�
 | `POST /api/rooms/{id}/sync` | 둘 다 | 마감 시간이 지났으면 다음 차례·단계로 (`phaseVersion`으로 중복 방지) |
 | `POST .../settings` | 교사 | 대기실에서 주제·무작위·역할 전환자 수·단계 시간·한 번에 말하는 시간(`micSeconds`, 10~120초) 변경 (주제를 바꾸면 선호 초기화) |
 | `POST .../kick` | 교사 | 대기실에서 학생 내보내기 |
-| `POST .../start` | 교사 | 6~8명·전원 선호 완료 시 역할 배정 후 시작 (재시도해도 재추첨 없음). 전원이 고르면 로비 `phaseEndsAt`이 3초 뒤로 잡히고, 그때 누구든 `sync`하면 저절로 시작 |
+| `POST .../start` | 교사 | 전원 선호 완료 시 인원과 관계없이 역할 배정 후 시작 (재시도해도 재추첨 없음). 전환자를 정한 수만큼 뽑을 수 없으면 줄임. 4~8명 전원이 고르면 로비 `phaseEndsAt`이 3초 뒤로 잡히고, 그때 누구든 `sync`하면 저절로 시작 |
 | `POST .../pause`, `resume`, `extend`, `next`, `end` | 교사 | 일시정지(마이크도 꺼짐)·재개·연장(10~300초)·다음 차례(없으면 다음 단계)·종료 |
 | `POST .../skip-phase` | 교사 | `{phaseVersion?}` 남은 차례를 건너뛰고 다음 단계로 |
 | `POST .../open-questions` | 교사 | 사건 카드를 아직 읽는 학생이 있어도 질문을 시작 |
