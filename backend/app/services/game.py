@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from app.repositories.topics import find_topic, load_game_config, load_topics, public_topic
 from app.services.ai import AIUnavailable
 from app.services.discussion import build_summary, transcribe
+from app.services.hints import build_hints, example_hints, similar_to_hint
 from app.services.student_report import build_student_reports
 from app.services.moderation import Moderator, Verdict, check_rate, looks_like_question, rule_check, validate_text_fields
 from app.services.phase_engine import SPEAKING_PHASES, TIMED_PHASES, advance_if_needed, default_phase_seconds, everyone_read, open_questions, finish_phase, in_qa, in_question_time, mic_kinds, next_turn, now_ms, seated, snapshot, start_phase, transition, viewer
@@ -17,7 +18,7 @@ from app.services.scoring import recount_points
 
 logger = logging.getLogger(__name__)
 
-HOST_ACTIONS = {"settings", "intro", "kick", "start", "pause", "resume", "next", "skip-phase", "speaker", "extend", "end", "review", "line-edit", "line-delete", "line-asked", "open-questions"}
+HOST_ACTIONS = {"settings", "intro", "kick", "start", "pause", "resume", "next", "skip-phase", "speaker", "extend", "end", "review", "line-edit", "line-delete", "line-asked", "line-hinted", "open-questions"}
 STUDENT_ACTIONS = {"ready", "preferences", "confirm-role", "read-event", "end-turn", "mic-on", "mic-off", "vote", "withdraw-line", "add-time"}
 MAX_LINES = 300
 MAX_LOG = 100
@@ -44,7 +45,7 @@ def debate_lines(state):
 
 
 class GameService:
-    def __init__(self, repository, clock=now_ms, moderator=None, rng=None, transcriber=transcribe, summarizer=build_summary, reporter=build_student_reports):
+    def __init__(self, repository, clock=now_ms, moderator=None, rng=None, transcriber=transcribe, summarizer=build_summary, reporter=build_student_reports, hinter=build_hints):
         self.repository = repository
         self.clock = clock
         self.moderator = moderator or Moderator()
@@ -52,6 +53,7 @@ class GameService:
         self.transcriber = transcriber
         self.summarizer = summarizer
         self.reporter = reporter
+        self.hinter = hinter
 
     # ── Rooms ────────────────────────────────────────────────────────────────
     def create(self, uid, data):
@@ -318,6 +320,9 @@ class GameService:
             entry = {"id": f"m{state['seq']}", "uid": turn["uid"], "phase": turn["phase"], "kind": turn["kind"], "turn": at, "clip": clip, "text": text, "source": source, "at": now}
             if turn["kind"] == "question":
                 self._judge_question(state, entry, verdict)
+                hints = (state["privatePlayers"].get(turn["uid"], {}).get("hints") or {}).get("questions")
+                if hints:
+                    self._judge_hinted(state, entry, verdict, hints)
             if verdict.status == "ok":
                 self._publish(state, entry)
                 outcome["speech"] = "published"
@@ -340,6 +345,7 @@ class GameService:
         if not turn or turn["kind"] != "question":
             return None
         event = state["host"].get("event") if turn["phase"] != "statement" else None
+        hints = (state["privatePlayers"].get(turn["uid"], {}).get("hints") or {}).get("questions")
         lines = state["rounds"].get("transcript", [])
         earlier = {}
         for line in lines:
@@ -351,6 +357,8 @@ class GameService:
             "사건": f"{event['title']}: {event['description']}" if event else "아직 없음",
             "직전 질문": [text[:200] for text in list(earlier.values())[-2:]],
             "같은 차례에 앞서 한 말": " ".join(l["text"] for l in lines if l["turn"] == version)[:400],
+            # Only for a student who opened them: the AI also says whether these words just ask one.
+            **({"추천 질문": hints} if hints else {}),
         }
 
     @staticmethod
@@ -369,6 +377,24 @@ class GameService:
                 entry["askedWhy"] = "off_topic" if question else "not_question"
         if verdict.gist:
             entry["gist"] = verdict.gist
+
+    @staticmethod
+    def _judge_hinted(state, entry, verdict, hints):
+        """A question that just asks one of this student's suggested questions earns no points; their own
+        questions still do. The whole turn is judged together (speech arrives in pieces) and every line of
+        it carries the latest answer. What the teacher decided stands."""
+        same_turn = [l for l in state["rounds"].get("transcript", []) if l["turn"] == entry["turn"]]
+        decided = next((l for l in same_turn if l.get("hintedBy") == "teacher"), None)
+        if decided:
+            entry.update(hinted=decided.get("hinted", False), hintedBy="teacher")
+            return
+        said = " ".join([*(l["text"] for l in same_turn), entry["text"]])
+        hinted = verdict.from_hint if verdict.from_hint is not None else similar_to_hint(said, hints)
+        for line in [*same_turn, entry]:
+            if hinted:
+                line["hinted"] = True
+            else:
+                line.pop("hinted", None)
 
     def summarize(self, room_id, uid):
         state = self.repository.read(room_id)
@@ -402,6 +428,42 @@ class GameService:
                 fresh["rounds"]["summary"] = {**summary, "revision": revision, "at": self.clock()}
 
         return self.repository.mutate(room_id, update)
+
+    def hint(self, room_id, uid):
+        """A student's suggested questions for the event phase. From then on a question that just asks one
+        of them earns no points (see `_judge_hinted`); the teacher sees who opened them."""
+        state = self.repository.read(room_id)
+        if viewer(state, uid) != "student":
+            raise HTTPException(403, "학생 화면에서만 볼 수 있어요.")
+        if state["privatePlayers"][uid].get("hints"):
+            return snapshot(state, uid)
+        if state["room"]["phase"] != "event":
+            raise HTTPException(409, "추천 질문은 사건 발생 단계에서만 볼 수 있어요.")
+
+        def mark(fresh):
+            private = fresh["privatePlayers"][uid]
+            if private.get("hintAt") is None:
+                now = self.clock()
+                private["hintAt"] = now
+                fresh["host"].setdefault("hints", {})[uid] = now
+
+        state = self.repository.mutate(room_id, mark)
+        private = state["privatePlayers"][uid]
+        topic = state["room"]["topic"]
+        role = next((r for r in topic["roles"] if r["id"] == private.get("roleId")), None)
+        # A switcher's card is soaked: the event never goes into their prompt.
+        event = None if private.get("isSwitcher") else state["host"].get("event")
+        people = state["participants"]
+        lines = [{"roleId": people.get(l["uid"], {}).get("roleId"), "kind": l["kind"], "text": l["text"]} for l in debate_lines(state)]
+        try:
+            questions, source = self.hinter(topic, role, event, lines), "ai"
+        except AIUnavailable:
+            questions, source = example_hints(topic, people[uid]["seat"]), "example"
+
+        def save(fresh):
+            fresh["privatePlayers"][uid]["hints"] = {"questions": questions, "source": source, "at": self.clock()}
+
+        return snapshot(self.repository.mutate(room_id, save), uid)
 
     def student_reports(self, room_id, uid):
         """AI drafts of each student's evaluation, for the teacher only, once the result is out.
@@ -662,6 +724,17 @@ class GameService:
             if other["turn"] == line["turn"]:
                 other.update(asked=data["asked"], askedBy="teacher")
                 other.pop("askedWhy", None)
+        state["transcriptRev"] = state.get("transcriptRev", 0) + 1
+        recount_points(state)
+
+    def _host_line_hinted(self, state, data, now):
+        """The teacher overrules the check: this question did (or did not) just ask a suggested question."""
+        line = self._line(state, data["lineId"])
+        if line["kind"] != "question":
+            raise HTTPException(409, "질문에만 할 수 있어요.")
+        for other in state["rounds"]["transcript"]:
+            if other["turn"] == line["turn"]:
+                other.update(hinted=data["hinted"], hintedBy="teacher")
         state["transcriptRev"] = state.get("transcriptRev", 0) + 1
         recount_points(state)
 

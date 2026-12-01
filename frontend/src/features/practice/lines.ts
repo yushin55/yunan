@@ -62,6 +62,24 @@ export function opinionLine(suspect: string, rng: Rng) {
   );
 }
 
+/**
+ * Suggested questions in practice, where there is no AI: from my own role's worries towards the
+ * other roles. They never mention the event, so a switcher's soaked card stays soaked.
+ */
+export function hintLines(role: Role | undefined, roles: Role[], prompts: string[], rng: Rng) {
+  const others = roles.filter((r) => r.id !== role?.id);
+  const other = () => pick(others.length ? others : roles, rng).name;
+  const lines: string[] = [];
+  // "… 입장에서는" needs no particle chosen by the last letter of the role's name.
+  if (role) {
+    lines.push(`저는 ‘${strip(role.concerns[0])}’라는 점이 걱정돼요. ${other()} 입장에서는 이번 일을 어떻게 보세요?`);
+    lines.push(`‘${strip(role.goal)}’ 쪽으로 정하면 ${other()} 입장에서는 어떤 점이 걱정되세요?`);
+  }
+  lines.push(`${other()} 입장에서는 이번 일에서 누구를 가장 먼저 생각해야 한다고 보세요?`);
+  if (prompts.length) lines.push(pick(prompts, rng));
+  return [...new Set(lines)].slice(0, 3);
+}
+
 export function answerLine(role: Role, switcher: boolean, rng: Rng) {
   if (switcher) return pick(["음, 그건 상황에 따라 다를 것 같아요. 좀 더 생각해 볼게요.", "좋은 질문이네요. 저도 딱 잘라 말하긴 어려워요."], rng);
   return pick(

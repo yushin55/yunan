@@ -176,6 +176,10 @@ export interface TranscriptLine {
   askedBy?: "teacher";
   /** The AI's one-line summary of the question. */
   gist?: string;
+  /** A question that just asks one of this student's suggested questions: it earns no points. */
+  hinted?: boolean;
+  /** The teacher decided whether it was a suggested question, not the check. */
+  hintedBy?: "teacher";
 }
 
 export interface DiscussionSummary {
@@ -218,6 +222,10 @@ export interface Me {
   vote: string[] | null;
   /** From the event phase: the card, or null for a role switcher (their screen shows it soaked). */
   event?: EventCard | null;
+  /** When I opened the suggested questions; from then on asking one of them earns no points. */
+  hintAt?: number | null;
+  /** My suggested questions: written by the AI for my role, or the topic's examples without it. */
+  hints?: { questions: string[]; source: "ai" | "example"; at: number } | null;
 }
 
 /** A line held back from the shared record until the teacher decides. */
@@ -236,6 +244,8 @@ export interface HostState {
   moderation: ModerationEntry[];
   /** From the event phase on. */
   event?: EventCard | null;
+  /** Students who opened the suggested questions, and when. */
+  hints?: Record<string, number>;
 }
 
 export interface Snapshot {

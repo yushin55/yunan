@@ -1,5 +1,5 @@
 """Points: one for each question (words that really ask something about the game, not just the button) and each answer
-that reaches the shared record, then, at the reveal,
+that reaches the shared record (a question that just asks one of the suggested questions earns none), then, at the reveal,
 points for the reasoning. Everyone who named a switcher gets `guess` points for each switcher they
 named; a switcher who did not get the most votes gets `hide` points. Points are public table
 information on the participant (`points` and its parts in `score`), never in the private documents."""
@@ -29,17 +29,20 @@ def recount_points(state):
     From the reveal on, the vote's points are added."""
     turns = {}
     asked = set()
+    hinted = set()
     for line in state["rounds"].get("transcript", []):
         turns.setdefault((line["uid"], line["turn"]), line["kind"])
         if line.get("asked", True):  # Lines from before questions were checked count as asked.
             asked.add((line["uid"], line["turn"]))
+        if line.get("hinted"):
+            hinted.add((line["uid"], line["turn"]))
     scores = {uid: {"question": 0, "answer": 0, "guess": 0, "hide": 0} for uid in state["participants"]}
     spoke = {uid: 0 for uid in state["participants"]}
     for key, kind in turns.items():
         uid = key[0]
         if uid in scores:
             spoke[uid] += 1
-            if kind == "answer" or (kind == "question" and key in asked):
+            if kind == "answer" or (kind == "question" and key in asked and key not in hinted):
                 scores[uid][kind] += speech_points(kind)
     for row in (state["rounds"].get("reveal") or {}).get("points", []):
         if row["uid"] in scores:

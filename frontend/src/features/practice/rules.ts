@@ -113,6 +113,23 @@ export function votePoints(reveal: Reveal) {
   return reveal.ballots.map((b) => ({ uid: b.uid, guess: b.correct * VOTE_POINTS.guess, hide: switchers.has(b.uid) && !named.has(b.uid) ? VOTE_POINTS.hide : 0 }));
 }
 
+/** As on the server without the AI (hints.py, similar_to_hint): nearly one of the suggested questions as a whole. */
+export function similarToHint(text: string, questions: string[]) {
+  const pairs = (t: string) => {
+    const s = t.replace(/[^0-9A-Za-z가-힣]/g, "");
+    return Array.from({ length: Math.max(0, s.length - 1) }, (_, i) => s.slice(i, i + 2));
+  };
+  const said = pairs(text);
+  if (said.length < 4) return false;
+  return questions.some((q) => {
+    const hint = pairs(q);
+    if (!hint.length) return false;
+    const count = (list: string[], p: string) => list.filter((x) => x === p).length;
+    const common = [...new Set(hint)].reduce((sum, p) => sum + Math.min(count(said, p), count(hint, p)), 0);
+    return (2 * common) / (said.length + hint.length) >= 0.6;
+  });
+}
+
 /** As on the server when there is no AI to ask (moderation.py, looks_like_question). */
 export function looksLikeQuestion(text: string) {
   if (/[?？]|궁금|여쭤|여쭙|질문(?:이|을|드|할|하|있)|(?:알려|설명해|말해|말씀해|얘기해|이야기해)\s*(?:줘|주세|주시|줄\s*수)/.test(text)) return true;

@@ -8,6 +8,9 @@ const RECENT_MS = 20_000;
 /** Turns in which someone's words were recorded. Recognition cuts speech into lines, so lines mean little. */
 const turnsSpoken = (rounds: Rounds, phase: SpeakingPhase, uid?: string) => new Set(rounds.transcript.filter((l) => l.phase === phase && (!uid || l.uid === uid)).map((l) => l.turn)).size;
 
+/** Questions that just asked one of the student's suggested questions (no points), counted per turn. */
+export const hintedQuestions = (rounds: Rounds, uid: string) => new Set(rounds.transcript.filter((l) => l.uid === uid && l.kind === "question" && l.hinted).map((l) => l.turn)).size;
+
 /** How many times one student has spoken as each kind, counted per turn as the points are. */
 export const turnsOfKind = (rounds: Rounds, uid: string, kind: string) => new Set(rounds.transcript.filter((l) => l.uid === uid && l.kind === kind && l.asked !== false).map((l) => l.turn)).size;
 
@@ -218,7 +221,7 @@ export function GameSummary({ participants, rounds }: { participants: Participan
  * During the game: one row per student, so the teacher reads down a column to see who has spoken,
  * asked, answered, checked their role and voted — and who has not said anything yet.
  */
-export function ParticipationGrid({ room, participants, rounds, serverNow, speakingUid, floor, floorSeconds = 0, alwaysOnline = false }: { room: Room; participants: Participant[]; rounds: Rounds; serverNow: number; speakingUid?: string; floor?: Floor | null; floorSeconds?: number; alwaysOnline?: boolean }) {
+export function ParticipationGrid({ room, participants, rounds, serverNow, speakingUid, floor, floorSeconds = 0, alwaysOnline = false, hints }: { room: Room; participants: Participant[]; rounds: Rounds; serverNow: number; speakingUid?: string; floor?: Floor | null; floorSeconds?: number; alwaysOnline?: boolean; /** Students who opened the suggested questions (host.hints). */ hints?: Record<string, number> }) {
   const turns = (uid: string, kind: string) => turnsOfKind(rounds, uid, kind);
   const people = [...participants].sort((a, b) => a.seat - b.seat).map((p) => ({
     p,
@@ -226,6 +229,7 @@ export function ParticipationGrid({ room, participants, rounds, serverNow, speak
     question: turns(p.uid, "question"),
     answer: turns(p.uid, "answer"),
     opinion: turns(p.uid, "opinion"),
+    hinted: hints?.[p.uid] != null ? hintedQuestions(rounds, p.uid) : null,
     voted: p.submitted.includes("vote") || Boolean(rounds.reveal?.ballots.find((b) => b.uid === p.uid)?.voted),
   }));
   const total = participants.length;
@@ -235,6 +239,8 @@ export function ParticipationGrid({ room, participants, rounds, serverNow, speak
   const quiet = reached("event") ? people.filter((x) => !rounds.transcript.some((l) => l.uid === x.p.uid)) : [];
   const showOpinion = reached("deduce");
   const showVote = reached("vote");
+  // Only once somebody has opened the suggested questions.
+  const showHints = people.some((x) => x.hinted !== null);
   const sum = (key: "statement" | "question" | "answer" | "opinion") => people.filter((x) => x[key] > 0).length;
   return (
     <div className="participation-grid" data-testid="participation-grid">
@@ -253,6 +259,13 @@ export function ParticipationGrid({ room, participants, rounds, serverNow, speak
               <th scope="col" className="num">발표</th>
               <th scope="col" className="num">질문</th>
               <th scope="col" className="num">답변</th>
+              {showHints && (
+                <th scope="col" className="num" title="예시 활용 질문: 추천(예시) 질문을 그대로 한 질문 수 · 포인트 없음">
+                  예시
+                  <br />
+                  질문
+                </th>
+              )}
               {showOpinion && <th scope="col" className="num">의견</th>}
               {showVote && <th scope="col" className="num">투표</th>}
               <th scope="col" className="num" title="질문·답변 1점씩, 결과 공개 때 추리 점수가 더해져요">점수</th>
@@ -260,7 +273,7 @@ export function ParticipationGrid({ room, participants, rounds, serverNow, speak
             </tr>
           </thead>
           <tbody>
-            {people.map(({ p, statement, question, answer, opinion, voted }) => {
+            {people.map(({ p, statement, question, answer, opinion, hinted, voted }) => {
               const online = alwaysOnline || serverNow - p.connectedAt < CONNECTED_MS;
               const silent = quiet.some((x) => x.p.uid === p.uid);
               const live = p.uid === floor?.uid;
@@ -291,6 +304,11 @@ export function ParticipationGrid({ room, participants, rounds, serverNow, speak
                   <td className="num">{statement ? "했음" : <span className="no">–</span>}</td>
                   <td className="num">{question || <span className="no">0</span>}</td>
                   <td className="num">{answer || <span className="no">0</span>}</td>
+                  {showHints && (
+                    <td className="num" data-testid="hint-count">
+                      {hinted === null ? <span className="no">–</span> : <strong className="hint-used" title="추천 질문을 봤어요 · 그대로 한 질문은 포인트 없음">{hinted}회</strong>}
+                    </td>
+                  )}
                   {showOpinion && <td className="num">{opinion || <span className="no">0</span>}</td>}
                   {showVote && <td className="num">{voted ? "했음" : <span className="no">–</span>}</td>}
                   <td className="num" data-testid="points">
@@ -310,6 +328,7 @@ export function ParticipationGrid({ room, participants, rounds, serverNow, speak
               <td className="num">{sum("statement")}</td>
               <td className="num">{sum("question")}명</td>
               <td className="num">{sum("answer")}명</td>
+              {showHints && <td className="num">{people.filter((x) => x.hinted !== null).length}명</td>}
               {showOpinion && <td className="num">{sum("opinion")}명</td>}
               {showVote && <td className="num">{people.filter((x) => x.voted).length}</td>}
               <td className="num">{participants.reduce((sum, p) => sum + (p.points ?? 0), 0)}</td>

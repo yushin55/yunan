@@ -156,10 +156,11 @@ export default function TeacherRoomPage({ api, practice = false, barControls, st
         floor={floor}
         floorSeconds={floorSeconds}
         alwaysOnline={practice}
+        hints={host.hints}
       />
     </section>
   );
-  const record = <DiscussionRecord room={room} participants={participants} rounds={rounds} floor={floor} speakingUid={speaker?.uid} busy={busy} action={action} />;
+  const record = <DiscussionRecord room={room} participants={participants} rounds={rounds} floor={floor} speakingUid={speaker?.uid} busy={busy} action={action} hints={host.hints} />;
 
   // Section tabs: before the game and after it there is more than fits one screen.
   // A group of a class has neither: the topic and the videos belong to the whole class.

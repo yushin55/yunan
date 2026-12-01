@@ -617,3 +617,23 @@ details.teacher-fold[open] > summary { margin-bottom: 12px; }
 .hand-card.event.wet .hand-card-name { filter: blur(0.5px); }
 .deck-card.event.wet .deck-card-text { color: #23425e; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .wet-smears span, .wet-drop { animation: none; } }
+
+/* Suggested questions at the top of the questions panel (event phase). */
+.hint-box { display: grid; gap: 8px; margin: 0 0 10px; }
+.hint-open { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; border: 1px dashed rgba(230, 184, 92, 0.7); border-radius: 10px; background: rgba(230, 184, 92, 0.08); color: var(--gold); font: inherit; font-weight: 800; text-align: left; cursor: pointer; }
+.hint-open:hover:not(:disabled), .hint-open:focus-visible { background: rgba(230, 184, 92, 0.16); outline: none; }
+.hint-open:disabled { opacity: 0.6; cursor: default; }
+.hint-open small { font-weight: 600; color: var(--muted); }
+.hint-box.opened { padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(230, 184, 92, 0.5); background: rgba(230, 184, 92, 0.08); }
+.hint-head { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--gold); font-weight: 800; font-size: 0.92rem; }
+.hint-head small { color: var(--muted); font-weight: 600; }
+.hint-list { display: grid; gap: 6px; margin: 0; padding-left: 20px; line-height: 1.5; word-break: keep-all; }
+.hint-list li::marker { color: var(--gold); font-weight: 800; }
+.hint-note { margin: 0; color: var(--muted); font-size: 0.8rem; line-height: 1.45; word-break: keep-all; }
+.hint-loading { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 0.88rem; }
+.hint-confirm-body { display: grid; gap: 12px; }
+.hint-confirm-q { margin: 0; font-size: 1.1rem; font-weight: 700; line-height: 1.6; word-break: keep-all; }
+.hint-confirm-q strong { color: #ffb3a6; }
+.hint-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.hint-tag { margin-left: 6px; padding: 1px 7px; border-radius: 99px; background: rgba(230, 184, 92, 0.18); color: var(--gold); font-size: 0.72rem; font-weight: 800; white-space: nowrap; }
+.hint-used { color: var(--gold); }

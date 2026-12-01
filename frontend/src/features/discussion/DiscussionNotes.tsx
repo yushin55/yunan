@@ -32,7 +32,7 @@ const MARK: Partial<Record<SpeechKind, string>> = { question: "Q.", rebuttal: "�
  * Just the questions ("Q. …"), each opening to the answers given after it — several people can
  * answer the same question. Questions about the statements and about the event are kept apart.
  */
-export function QuestionList({ room, participants, rounds, floor, myUid }: { room: Room; participants: Participant[]; rounds: Rounds; floor: Floor | null; myUid?: string }) {
+export function QuestionList({ room, participants, rounds, floor, myUid, markHinted = false }: { room: Room; participants: Participant[]; rounds: Rounds; floor: Floor | null; myUid?: string; /** The teacher's record: tag questions asked with the suggested questions. */ markHinted?: boolean }) {
   const groups: { head: ExchangeRow; replies: ExchangeRow[] }[] = [];
   for (const row of exchangeRows(rounds.transcript, floor, room.phase)) {
     if (row.kind === "answer" && groups.length) groups.at(-1)!.replies.push(row);
@@ -57,6 +57,11 @@ export function QuestionList({ room, participants, rounds, floor, myUid }: { roo
                 · {who(head.uid)}
                 {replies.length > 0 && ` · 답변 ${replies.length}`}
               </small>
+              {markHinted && head.hinted && (
+                <span className="hint-tag" title="추천(예시) 질문을 그대로 한 질문 · 포인트 없음">
+                  예시 활용
+                </span>
+              )}
             </summary>
             {head.gist && head.gist !== head.text && (
               <details className="question-full">

@@ -152,6 +152,11 @@ class LineAsked(Input):
     asked: bool
 
 
+class LineHinted(Input):
+    lineId: ShortId
+    hinted: bool
+
+
 class LineDelete(Input):
     lineId: ShortId
 

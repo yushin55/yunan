@@ -69,6 +69,8 @@ export interface ExchangeRow {
   gist?: string;
   /** Asked about the statements (statement phase) or about the event. */
   phase: Phase;
+  /** Asked after opening the suggested questions (no points). */
+  hinted?: boolean;
 }
 
 /** Questions, answers and rebuttals in the order they were said, one row per time someone spoke. */
@@ -80,7 +82,8 @@ export function exchangeRows(lines: TranscriptLine[], floor: Floor | null, phase
     if (last?.key === line.turn) {
       last.text += ` ${line.text}`;
       last.gist = line.gist ?? last.gist; // Each covers the whole turn so far.
-    } else rows.push({ key: line.turn, uid: line.uid, kind: line.kind, text: line.text, phase: line.phase, gist: line.gist });
+      last.hinted ||= line.hinted;
+    } else rows.push({ key: line.turn, uid: line.uid, kind: line.kind, text: line.text, phase: line.phase, gist: line.gist, hinted: line.hinted });
   }
   if (floor && floor.kind !== "statement" && !rows.some((row) => row.key === floor.version)) rows.push({ key: floor.version, uid: floor.uid, kind: floor.kind, text: "", pending: true, phase: phaseNow });
   return rows;

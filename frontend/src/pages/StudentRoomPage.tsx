@@ -6,6 +6,7 @@ import { ArrowRight, BookOpen, Check, EyeOff, Maximize2, Minimize2, Search, Vene
 import EventCard from "../components/EventCard";
 import GameBar from "../components/GameBar";
 import PhaseGuide from "../features/game/PhaseGuide";
+import HintQuestions from "../features/discussion/HintQuestions";
 import PauseOverlay from "../components/PauseOverlay";
 import PhaseBanner from "../components/PhaseBanner";
 import RoleCard from "../components/RoleCard";
@@ -151,7 +152,7 @@ export default function StudentRoomPage({ api, startIn, barControls, micEngine =
       {!show3d && phase !== "lobby" && <HostStrip host={aiHost} />}
       {SPEAKING.includes(phase) && <MicPopup room={room} me={me} api={api} micEngine={micEngine} allowTyping={allowTyping} />}
       {!show3d && event && SPEAKING.includes(phase) && <EventCard key={phase} event={event} wet={wet} collapsible defaultOpen={phase === "event"} />}
-      {(phase === "event" || phase === "deduce" || (phase === "statement" && room.turn?.stage === "qa")) && <QuestionsPopup rounds={rounds} participants={participants} me={me} room={room} offset={offset} />}
+      {(phase === "event" || phase === "deduce" || (phase === "statement" && room.turn?.stage === "qa")) && <QuestionsPopup rounds={rounds} participants={participants} me={me} room={room} offset={offset} busy={busy} onHint={() => action("hint")} />}
       {!show3d && SPEAKING.includes(phase) && (
         <details className="panel float-pop" open={phase === "statement"}>
           <summary>입장 발표 정리</summary>
@@ -640,11 +641,13 @@ function EventPopup({ event, wet, participants, read, busy, onRead }: { room: Ro
   );
 }
 
-function QuestionsPopup({ rounds, participants, me, room, offset }: { rounds: Rounds; participants: Participant[]; me: Me; room: Room; offset: number }) {
+function QuestionsPopup({ rounds, participants, me, room, offset, busy, onHint }: { rounds: Rounds; participants: Participant[]; me: Me; room: Room; offset: number; busy: boolean; onHint: () => Promise<unknown> }) {
   const { floor } = useFloor(room, offset);
   return (
     <details className="panel float-pop questions" open>
       <summary>{room.phase === "deduce" ? "의견과 질문" : "질문"}</summary>
+      {/* Suggested questions: only while questions are open in the event phase. */}
+      {room.phase === "event" && !room.reading && <HintQuestions me={me} busy={busy} onOpen={onHint} />}
       <QuestionList room={room} participants={participants} rounds={rounds} floor={floor} myUid={me.uid} />
     </details>
   );

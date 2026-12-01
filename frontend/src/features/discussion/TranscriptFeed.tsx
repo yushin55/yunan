@@ -21,6 +21,8 @@ export default function TranscriptFeed({
   onEdit,
   onDelete,
   onAsked,
+  onHinted,
+  hintUsers,
   questionsNow = false,
 }: {
   /** Questions and answers are going on now: their record is the one shown first. */
@@ -37,6 +39,10 @@ export default function TranscriptFeed({
   onDelete?: (lineId: string) => void;
   /** The teacher overrules whether this turn's words were a question that earns its point. */
   onAsked?: (lineId: string, asked: boolean) => void;
+  /** The teacher overrules whether this question just asked one of the student's suggested questions. */
+  onHinted?: (lineId: string, hinted: boolean) => void;
+  /** Students who opened the suggested questions (host.hints). Only their questions can be tagged. */
+  hintUsers?: Record<string, number>;
 }) {
   const feed = useRef<HTMLDivElement>(null);
   // One record at a time: the statements, or every question and answer (after the statements and about the event).
@@ -75,6 +81,7 @@ export default function TranscriptFeed({
                 {speaker?.roleId && <span className="turn-role">{roleName(topic, speaker.roleId)}</span>}
                 {live && <span className="turn-live">말하는 중</span>}
                 {turn.kind === "question" && <Asked lines={turn.lines} disabled={disabled} onAsked={onAsked} />}
+                {turn.kind === "question" && (hintUsers?.[turn.uid] != null || turn.lines.some((l) => l.hinted)) && <Hinted lines={turn.lines} disabled={disabled} onHinted={onHinted} />}
               </header>
               {turn.lines.map((line) => (
                 <Line key={line.id} line={line} disabled={disabled} onEdit={onEdit} onDelete={onDelete} />
@@ -97,6 +104,21 @@ function Asked({ lines, disabled, onAsked }: { lines: TranscriptLine[]; disabled
       {onAsked && (
         <button type="button" className="text-button" data-testid="asked-toggle" disabled={disabled} onClick={() => onAsked(lines[0].id, !asked)}>
           {asked ? "질문 취소" : "질문 인정"}
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** Whether this question just asked one of the student's suggested questions (no points); the teacher can overrule it. */
+function Hinted({ lines, disabled, onHinted }: { lines: TranscriptLine[]; disabled?: boolean; onHinted?: (lineId: string, hinted: boolean) => void }) {
+  const hinted = lines.some((l) => l.hinted);
+  return (
+    <span className="turn-asked" data-testid="turn-hinted">
+      {hinted && <em className="not-asked">예시 활용 · 점수 없음</em>}
+      {onHinted && (
+        <button type="button" className="text-button" data-testid="hinted-toggle" disabled={disabled} onClick={() => onHinted(lines[0].id, !hinted)}>
+          {hinted ? "예시 아님으로" : "예시 활용으로"}
         </button>
       )}
     </span>

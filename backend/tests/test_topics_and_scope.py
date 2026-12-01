@@ -65,8 +65,10 @@ def test_default_times_leave_room_to_talk():
     assert config["qaSeconds"] == 180 and config["micSeconds"] == 60
 
 
-# The one deliberate exception: teacher-only AI drafts of each student's 수행평가 report after the reveal.
-ALLOWED = {"/api/rooms/{room_id}/student-report"}
+# Deliberate exceptions: teacher-only AI drafts of each student's 수행평가 report after the reveal, and
+# suggested questions a student opens on purpose in the event phase (their questions then earn no points,
+# and the teacher sees it).
+ALLOWED = {"/api/rooms/{room_id}/student-report", "/api/rooms/{room_id}/hint", "/api/rooms/{room_id}/line-hinted"}
 
 
 def test_removed_features_have_no_api():

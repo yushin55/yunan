@@ -19,6 +19,7 @@ export default function DiscussionRecord({
   speakingUid,
   busy,
   action,
+  hints,
 }: {
   room: Room;
   participants: Participant[];
@@ -27,6 +28,8 @@ export default function DiscussionRecord({
   speakingUid?: string;
   busy: boolean;
   action: RoomApi["action"];
+  /** Students who opened the suggested questions (host.hints). */
+  hints?: Record<string, number>;
 }) {
   const [view, setView] = useState<View>("live");
   const questions = new Set(rounds.transcript.filter((l) => l.kind === "question").map((l) => l.turn)).size;
@@ -58,13 +61,15 @@ export default function DiscussionRecord({
               disabled={busy}
               onEdit={(lineId, text) => void action("line-edit", { lineId, text })}
               onAsked={(lineId, asked) => void action("line-asked", { lineId, asked })}
+              onHinted={(lineId, hinted) => void action("line-hinted", { lineId, hinted })}
+              hintUsers={hints}
               onDelete={(lineId) => void action("line-delete", { lineId })}
               questionsNow={room.phase === "event" || room.phase === "deduce" || room.turn?.stage === "qa"}
             />
           </>
         )}
         {view === "statements" && <StatementList room={room} participants={participants} rounds={rounds} />}
-        {view === "questions" && <QuestionList room={room} participants={participants} rounds={rounds} floor={floor} />}
+        {view === "questions" && <QuestionList room={room} participants={participants} rounds={rounds} floor={floor} markHinted />}
       </div>
     </section>
   );

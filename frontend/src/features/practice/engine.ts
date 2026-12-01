@@ -3,8 +3,8 @@
 import topicData from "../../data/practiceTopics.json";
 import type { DiscussionSummary, EventCard, GroupInfo, HostState, ModerationEntry, Participant, Phase, Room, Snapshot, SpeakingPhase, SpeechKind, Topic, TranscriptLine } from "../../types/game";
 import { inQuestionTime } from "../game/phases";
-import { answerLine, opinionLine, responseLine, statementGist, statementLine } from "./lines";
-import { assignRoles, buildReveal, looksLikeQuestion, pick, practiceCheck, shuffle, votePoints, type Assigned } from "./rules";
+import { answerLine, hintLines, opinionLine, responseLine, statementGist, statementLine } from "./lines";
+import { assignRoles, buildReveal, looksLikeQuestion, pick, practiceCheck, shuffle, similarToHint, votePoints, type Assigned } from "./rules";
 
 interface FullTopic extends Topic {
   events: EventCard[];
@@ -101,7 +101,9 @@ export function teacherSnapshot(s: PracticeState): Snapshot {
   const { room, participants, rounds } = s.snapshot;
   // As on the server, the teacher holds the event card from the event phase on.
   const event = ORDER.indexOf(room.phase) >= ORDER.indexOf("event") ? s.eventCard : null;
-  return { viewer: "host", room, participants, rounds, host: { uid: room.hostUid, teacherGuide: topicOf(s).teacherGuide, moderation: s.moderation, event } };
+  const hintAt = s.snapshot.me?.hintAt;
+  const hints: Record<string, number> = hintAt != null ? { [ME]: hintAt } : {};
+  return { viewer: "host", room, participants, rounds, host: { uid: room.hostUid, teacherGuide: topicOf(s).teacherGuide, moderation: s.moderation, event, hints } };
 }
 
 /** False for a group of a practice class where only computer players sit. */
@@ -115,7 +117,7 @@ export const hasPlayer = (s: PracticeState) => s.snapshot.participants.some((p) 
  */
 function recountPoints(s: PracticeState) {
   const turns = new Map<string, TranscriptLine>();
-  const asked = new Set(s.snapshot.rounds.transcript.filter((l) => l.asked !== false).map((l) => `${l.uid}|${l.turn}`));
+  const asked = new Set(s.snapshot.rounds.transcript.filter((l) => l.asked !== false && !l.hinted).map((l) => `${l.uid}|${l.turn}`));
   for (const line of s.snapshot.rounds.transcript) if (!turns.has(`${line.uid}|${line.turn}`)) turns.set(`${line.uid}|${line.turn}`, line);
   for (const p of s.snapshot.participants) Object.assign(p, { spoke: 0, score: { question: 0, answer: 0, guess: 0, hide: 0 } });
   for (const line of turns.values()) {
@@ -274,6 +276,18 @@ function addLine(s: PracticeState, version: number, text: string, source: Transc
   const line: TranscriptLine = { id, uid, phase, kind, turn: version, text, source, at: now };
   // As on the server: the question button earns a point only for words that ask something. Partners' questions are questions.
   if (kind === "question") line.asked = uid !== ME || looksLikeQuestion(text);
+  // As on the server: a question that just asks one of my suggested questions earns no points.
+  const hints = uid === ME ? s.snapshot.me?.hints?.questions : undefined;
+  if (kind === "question" && hints?.length) {
+    const sameTurn = s.snapshot.rounds.transcript.filter((l) => l.turn === version);
+    const decided = sameTurn.find((l) => l.hintedBy === "teacher");
+    const hinted = decided ? Boolean(decided.hinted) : similarToHint([...sameTurn.map((l) => l.text), text].join(" "), hints);
+    for (const l of [...sameTurn, line]) {
+      if (hinted) l.hinted = true;
+      else delete l.hinted;
+    }
+    if (decided) line.hintedBy = "teacher";
+  }
   const flagged = uid === ME ? practiceCheck(text) : null;
   if (flagged) {
     s.moderation.push({ ...line, nickname: person(s, uid).nickname, status: "flagged", category: flagged.category, excerpt: flagged.excerpt, verdictSource: "rules" });
@@ -505,6 +519,12 @@ export function act(state: PracticeState, name: string, body: Record<string, unk
     addLine(s, version, String(body.text ?? "").trim(), "typed", now);
     return { state: s };
   }
+  if (name === "line-hinted") {
+    const line = s.snapshot.rounds.transcript.find((l) => l.id === body.lineId);
+    for (const l of s.snapshot.rounds.transcript) if (line && l.turn === line.turn) Object.assign(l, { hinted: Boolean(body.hinted), hintedBy: "teacher" });
+    recountPoints(s);
+    return { state: s };
+  }
   if (name === "line-asked") {
     const line = s.snapshot.rounds.transcript.find((l) => l.id === body.lineId);
     for (const l of s.snapshot.rounds.transcript) if (line && l.turn === line.turn) Object.assign(l, { asked: Boolean(body.asked), askedBy: "teacher" });
@@ -541,6 +561,15 @@ export function act(state: PracticeState, name: string, body: Record<string, unk
     if (now < (room.holdUntil ?? 0)) fail("곧 시작해요. 잠시만 기다려 주세요.");
     if (!isOpen(room) && room.turn!.uid !== ME) fail("내 차례가 오면 마이크를 켤 수 있어요.");
     takeFloor(s, ME, kind, now);
+    return { state: s };
+  }
+  if (name === "hint") {
+    // As on the server: suggested questions in the event phase; from then on my questions earn no points.
+    const me = s.snapshot.me!;
+    if (me.hints) return { state: s };
+    if (room.phase !== "event") fail("추천 질문은 사건 발생 단계에서만 볼 수 있어요.");
+    me.hintAt = now;
+    me.hints = { questions: hintLines(roleOf(s, ME), room.topic.roles, room.topic.questionPrompts, rng), source: "example", at: now };
     return { state: s };
   }
   if (name === "confirm-role") {
