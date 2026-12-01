@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Path
 
 from app.api.dependencies import class_service
 from app.core.auth import current_teacher, current_uid
-from app.models.requests import ClassAction, CreateClass, JoinClass, LookupClass
+from app.models.requests import ClassAction, CreateClass, JoinClass, LookupClass, MoveClass
 from app.services.classes import ClassService
 
 router = APIRouter(prefix="/api/classes", tags=["classes"])
@@ -25,6 +25,12 @@ def lookup(data: LookupClass, uid: str = Depends(current_uid), service: ClassSer
 @router.post("/join")
 def join(data: JoinClass, uid: str = Depends(current_uid), service: ClassService = Depends(class_service)):
     return service.join(uid, data.model_dump())
+
+
+@router.post("/move")
+def move(data: MoveClass, uid: str = Depends(current_uid), service: ClassService = Depends(class_service)):
+    """Before the game: fix my name or move to another group."""
+    return service.move(uid, data.model_dump())
 
 
 @router.get("/{class_id}")

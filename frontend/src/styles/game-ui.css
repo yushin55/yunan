@@ -300,3 +300,12 @@
   .role-tap .role-avatar { height: 80px; }
 }
 .role-flip-rank { position: absolute; z-index: 2; top: 8px; right: 8px; padding: 2px 10px; border-radius: 99px; background: var(--gold); color: var(--gold-ink); font-style: normal; font-weight: 900; font-size: 0.8rem; pointer-events: none; }
+
+/* Before the game: fix my name or move to my real group. */
+.profile-edit { display: grid; gap: 8px; text-align: left; }
+.profile-edit .field-label { margin: 0; }
+.profile-groups { display: flex; flex-wrap: wrap; gap: 6px; }
+.profile-groups .button { display: grid; gap: 2px; min-width: 72px; }
+.profile-groups small { font-weight: 400; opacity: 0.8; }
+.profile-actions { display: flex; gap: 8px; }
+.profile-edit p { margin: 0; }

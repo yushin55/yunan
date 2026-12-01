@@ -24,6 +24,7 @@ import type { TableCard } from "../features/game/CardStrip";
 import PreferencePicker from "../features/roles/PreferencePicker";
 import { IdentityBanner } from "../features/roles/SecretRole";
 import type { RoomApi } from "../features/room/useRoom";
+import ProfileEdit from "../features/room/ProfileEdit";
 import RevealView, { EndedEarly } from "../features/voting/RevealView";
 import VotePanel, { togglePick } from "../features/voting/VotePanel";
 import { roleName } from "../features/roles/roleName";
@@ -335,6 +336,7 @@ function LobbyFlow({ room, me, participants, busy, offset, onPrefs, onReady, bar
           <PreferencePicker roles={room.topic.roles} saved={me.preferences} busy={busy} onSubmit={onPrefs} onEdit={() => setRechoosing(true)} />
         </section>
         <Roster participants={participants} room={room} />
+        {led && participants.some((p) => p.uid === me.uid) && <ProfileEdit room={room} nickname={participants.find((p) => p.uid === me.uid)!.nickname} />}
       </>
     );
 
@@ -436,7 +438,8 @@ function LobbyFlow({ room, me, participants, busy, offset, onPrefs, onReady, bar
 
 /** Before the videos: who is in my group, and whether each of us is ready. */
 function TeamReady({ room, me, participants, busy, onReady }: { room: Room; me: Me; participants: Participant[]; busy: boolean; onReady: (ready: boolean) => void }) {
-  const ready = Boolean(participants.find((p) => p.uid === me.uid)?.ready);
+  const self = participants.find((p) => p.uid === me.uid);
+  const ready = Boolean(self?.ready);
   const count = participants.filter((p) => p.ready).length;
   return (
     <div className="team-ready" data-testid="team-ready">
@@ -457,6 +460,7 @@ function TeamReady({ room, me, participants, busy, onReady }: { room: Room; me: 
         {ready ? "준비 취소" : "준비"}
       </button>
       <p className="muted small">{ready ? "모두 준비되면 선생님이 영상을 틀어요." : "팀원을 확인하고 준비를 눌러 주세요."}</p>
+      {self && <ProfileEdit room={room} nickname={self.nickname} />}
     </div>
   );
 }

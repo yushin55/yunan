@@ -59,6 +59,17 @@ class JoinClass(Input):
     group: int | None = Field(default=None, ge=0, le=7)
 
 
+class MoveClass(Input):
+    """Before the game: a student's new name, and the group they belong in (the same one to only rename)."""
+    nickname: str = Field(min_length=1, max_length=12)
+    code: str = Field(pattern=r"^[A-Za-z0-9]{6}$")
+    group: int = Field(ge=0, le=7)
+
+
+class Rename(Input):
+    nickname: str = Field(min_length=1, max_length=12)
+
+
 class LookupClass(Input):
     code: str = Field(pattern=r"^[A-Za-z0-9]{6}$")
 

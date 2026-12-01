@@ -110,6 +110,36 @@ class GameService:
 
         return snapshot(self.repository.mutate(room_id, update), uid)
 
+    def rename(self, room_id, uid, nickname, taken=()):
+        """A student fixes their own name before the game. `taken`: names used in the class's other groups."""
+        validate_text_fields({"nickname": nickname})
+        nickname = nickname.strip()
+
+        def update(state):
+            me = state["participants"].get(uid)
+            if me is None:
+                raise HTTPException(404, "이 방에 들어와 있지 않아요.")
+            if state["room"]["phase"] != "lobby":
+                raise HTTPException(409, "게임이 시작된 뒤에는 이름을 바꿀 수 없어요.")
+            if nickname in taken or any(p["nickname"] == nickname for other, p in state["participants"].items() if other != uid):
+                raise HTTPException(409, "같은 이름이 이미 들어와 있어요. 구분할 수 있게 적어 주세요. (예: 김민준2)")
+            me["nickname"] = nickname
+            state["room"]["updatedAt"] = self.clock()
+
+        return snapshot(self.repository.mutate(room_id, update), uid)
+
+    def leave(self, room_id, uid):
+        """A student leaves before the game (to move to another group)."""
+
+        def update(state):
+            if uid not in state["participants"]:
+                return
+            if state["room"]["phase"] != "lobby":
+                raise HTTPException(409, "게임이 시작된 뒤에는 모둠을 옮길 수 없어요.")
+            self._remove(state, uid, self.clock())
+
+        self.repository.mutate(room_id, update)
+
     def read(self, room_id, uid):
         return snapshot(self.repository.read(room_id), uid)
 
@@ -457,6 +487,10 @@ class GameService:
             raise HTTPException(409, "게임이 시작된 뒤에는 참가자를 내보낼 수 없어요.")
         if target not in state["participants"]:
             raise HTTPException(404, "이미 나간 참가자예요.")
+        self._remove(state, target, now)
+
+    def _remove(self, state, target, now):
+        room = state["room"]
         del state["participants"][target]
         del state["privatePlayers"][target]
         for seat, uid in enumerate(seated(state)):

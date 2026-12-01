@@ -385,3 +385,72 @@ def test_an_old_line_can_only_be_taken_back_by_the_teacher(game):
         service.action(rid, uids[0], "withdraw-line", {"lineId": line["id"]})
     assert error.value.status_code == 409 and "선생님" in error.value.detail
     assert len(service.repository.read(rid)["rounds"]["transcript"]) == 1
+
+
+# ── Fixing a name or a group before the game ────────────────────────────────
+def test_student_moves_to_another_group_before_the_game(game):
+    service, _ = game
+    record, code = open_class(service, groups=3)
+    classes(service).join("a", {"nickname": "민준", "code": code, "group": 0})
+    classes(service).join("b", {"nickname": "서연", "code": code, "group": 2})
+    moved = classes(service).move("a", {"nickname": "민준", "code": code, "group": 1})
+    assert moved["room"]["roomId"] == record["groups"][1]["roomId"]
+    first, second, _ = rooms_of(service, record)
+    assert "a" not in first["participants"] and first["room"]["participantCount"] == 0
+    assert "a" in second["participants"]
+    assert classes(service).lookup("a", code)["joined"] == 1
+    # The new group cannot take a name used in another group.
+    with pytest.raises(HTTPException) as exc:
+        classes(service).move("a", {"nickname": "서연", "code": code, "group": 1})
+    assert exc.value.status_code == 409
+
+
+def test_student_renames_in_the_same_group(game):
+    service, _ = game
+    record, code = open_class(service, groups=2)
+    classes(service).join("a", {"nickname": "민쥰", "code": code, "group": 0})
+    classes(service).join("b", {"nickname": "서연", "code": code, "group": 1})
+    classes(service).move("a", {"nickname": "민준", "code": code, "group": 0})
+    assert rooms_of(service, record)[0]["participants"]["a"]["nickname"] == "민준"
+    with pytest.raises(HTTPException) as exc:
+        classes(service).move("a", {"nickname": "서연", "code": code, "group": 0})
+    assert exc.value.status_code == 409
+
+
+def test_full_group_keeps_the_student_where_they_were(game):
+    service, _ = game
+    record, code = open_class(service, groups=2)
+    room = rooms_of(service, record)[1]["room"]
+    for i in range(room["maxStudents"]):
+        classes(service).join(PUPILS[i], {"nickname": f"학생{i}", "code": code, "group": 1})
+    classes(service).join("a", {"nickname": "민준", "code": code, "group": 0})
+    with pytest.raises(HTTPException) as exc:
+        classes(service).move("a", {"nickname": "민준", "code": code, "group": 1})
+    assert exc.value.status_code == 409
+    assert "a" in rooms_of(service, record)[0]["participants"]
+
+
+def test_no_moving_once_the_game_started(game):
+    service, _ = game
+    record, code = open_class(service, groups=2, students=8)
+    ready(service, record)
+    state = rooms_of(service, record)[0]
+    uid = next(iter(state["participants"]))
+    service.action(state["room"]["roomId"], TEACHER, "start", {})
+    assert service.repository.read(state["room"]["roomId"])["room"]["phase"] != "lobby"
+    with pytest.raises(HTTPException) as exc:
+        classes(service).move(uid, {"nickname": "새이름", "code": code, "group": 1})
+    assert exc.value.status_code == 409
+
+
+def test_single_room_rename(game):
+    service, _ = game
+    snap = service.create(TEACHER, {"topicId": "smartphone_class"})
+    room_id, room_code = snap["room"]["roomId"], snap["room"]["code"]
+    service.join("a", {"nickname": "민쥰", "code": room_code})
+    service.join("b", {"nickname": "서연", "code": room_code})
+    service.rename(room_id, "a", "민준")
+    assert service.repository.read(room_id)["participants"]["a"]["nickname"] == "민준"
+    with pytest.raises(HTTPException) as exc:
+        service.rename(room_id, "a", "서연")
+    assert exc.value.status_code == 409

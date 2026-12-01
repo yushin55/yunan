@@ -96,6 +96,36 @@ class ClassService:
                 last = exc
         raise last
 
+    def move(self, uid, data):
+        """Before the game a student fixes their name or moves to another group of the same class."""
+        record = self.repository.read_class(self.repository.resolve_class(data["code"]))
+        nickname = data["nickname"].strip()
+        states = [(g, self.repository.read(g["roomId"])) for g in record["groups"]]
+        current = next(((g, s) for g, s in states if uid in s["participants"]), None)
+        if current is None:
+            raise HTTPException(404, "아직 모둠에 들어가지 않았어요. 수업 코드로 먼저 입장해 주세요.")
+        group, state = current
+        if state["room"]["phase"] != "lobby":
+            raise HTTPException(409, "게임이 시작된 뒤에는 이름이나 모둠을 바꿀 수 없어요.")
+        target = data["group"]
+        if target >= len(states):
+            raise HTTPException(404, "없는 모둠이에요. 모둠 번호를 다시 확인해 주세요.")
+        # Names stay unique across the class, as when joining.
+        taken = {p["nickname"] for g, s in states if g["index"] != target for other, p in s["participants"].items() if other != uid}
+        if target == group["index"]:
+            return self.game.rename(group["roomId"], uid, nickname, taken)
+        if nickname in taken:
+            raise HTTPException(409, "같은 이름이 이미 들어와 있어요. 구분할 수 있게 적어 주세요. (예: 김민준2)")
+        # Into the new group first: if it is full or has started, the student stays where they were.
+        moved = self.game.join(uid, {"nickname": nickname, "code": states[target][0]["code"]})
+        try:
+            self.game.leave(group["roomId"], uid)
+        except HTTPException:
+            # The old group started in the meantime: undo, so nobody sits in two groups.
+            self.game.leave(states[target][0]["roomId"], uid)
+            raise
+        return moved
+
     def action(self, class_id, uid, data):
         """One control, every group. Each group answers for itself: a group that is not ready to start
         (or already finished) reports why, and the others go on."""
