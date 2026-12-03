@@ -28,6 +28,7 @@ export function useRoom(roomId: string) {
   const [busy, setBusy] = useState(false);
   const [online, setOnline] = useState(true);
   const [offset, setOffset] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const latest = useRef(state);
   latest.current = state;
 
@@ -52,10 +53,14 @@ export function useRoom(roomId: string) {
     const stops: (() => void)[] = [];
     const patch = (update: (current: RoomState) => RoomState) =>
       setState((current) => (current ? update(current) : current));
-    const lost = (e: { code?: string }) => {
-      if (!alive) return;
-      if (e.code === "permission-denied") setStatus("removed");
-      else setOnline(false);
+    // A listener that errors stops for good, and a flaky classroom Wi-Fi can make Firestore report
+    // "permission-denied" or a missing document from its cache. Never show "removed" on that alone:
+    // start over, and let the server's /me answer say whether this account is still in the game.
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const restart = () => {
+      if (!alive || retry) return;
+      setOnline(false);
+      retry = setTimeout(() => setAttempt((n) => n + 1), 3000);
     };
 
     (async () => {
@@ -65,7 +70,8 @@ export function useRoom(roomId: string) {
         first = await api(`/api/rooms/${roomId}/me`);
       } catch (e) {
         if (!alive) return;
-        if (e instanceof ApiError && (e.status === 403 || e.status === 404)) setStatus("not-member");
+        if (e instanceof ApiError && (e.status === 403 || e.status === 404)) setStatus(latest.current ? "removed" : "not-member");
+        else if (latest.current) restart(); // Mid-game: keep the screen, try again.
         else {
           setError((e as Error).message);
           setStatus("error");
@@ -74,6 +80,7 @@ export function useRoom(roomId: string) {
       }
       if (!alive) return;
       adopt(first);
+      setOnline(true);
       setState({ viewer: first.viewer, room: first.room, participants: first.participants, rounds: first.rounds, me: first.me, host: first.host });
       setStatus("ready");
       rememberRoom(roomId, first.viewer);
@@ -83,11 +90,11 @@ export function useRoom(roomId: string) {
         onSnapshot(doc(db, root), (snap) => {
           setOnline(true);
           if (snap.exists()) patch((s) => ({ ...s, room: snap.data() as Room }));
-        }, lost),
+        }, restart),
         onSnapshot(collection(db, `${root}/participants`), (snap) => {
           const list = snap.docs.map((d) => d.data() as Participant).sort((a, b) => a.seat - b.seat);
           patch((s) => ({ ...s, participants: list }));
-        }, lost),
+        }, restart),
         onSnapshot(collection(db, `${root}/publicRounds`), (snap) => {
           const rounds: Rounds = { transcript: [] };
           for (const d of snap.docs) {
@@ -96,15 +103,15 @@ export function useRoom(roomId: string) {
             else if (d.id === "reveal") rounds.reveal = d.data() as Rounds["reveal"];
           }
           patch((s) => ({ ...s, rounds }));
-        }, lost),
+        }, restart),
         first.viewer === "student"
           ? onSnapshot(doc(db, `${root}/privatePlayers/${uid}`), (snap) => {
               if (snap.exists()) patch((s) => ({ ...s, me: { uid, ...(snap.data() as Omit<Me, "uid">) } }));
-              else setStatus("removed");
-            }, lost)
+              else if (!snap.metadata.fromCache) restart(); // Kicked in the lobby, or a glitch: /me decides.
+            }, restart)
           : onSnapshot(doc(db, `${root}/host/state`), (snap) => {
               if (snap.exists()) patch((s) => ({ ...s, host: snap.data() as HostState }));
-            }, lost),
+            }, restart),
       );
     })();
 
@@ -121,13 +128,14 @@ export function useRoom(roomId: string) {
     }, 45000);
     return () => {
       alive = false;
+      clearTimeout(retry);
       stops.forEach((stop) => stop());
       clearInterval(heartbeat);
       window.removeEventListener("online", back);
       window.removeEventListener("offline", away);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [roomId, sync, adopt]);
+  }, [roomId, sync, adopt, attempt]);
 
   // Whoever is connected when the timer runs out asks the server to move on.
   // The server checks the deadline itself, so an early or duplicate request does nothing.
